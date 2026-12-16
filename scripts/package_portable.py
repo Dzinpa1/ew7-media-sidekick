@@ -32,12 +32,18 @@ REQUIRED_REFERENCE_ASSETS = (
 REQUIRED_TOP_FILES = (
     "start_sidekick.bat",
     "update_sidekick.bat",
+    "README.md",
     "README_CHURCH_BOOTH.md",
 )
-UPGRADE_DIRS = ("app", "static", "bin", "runtime", "reference_v1_1")
+REQUIRED_DOC_FILES = (
+    "docs/USER_GUIDE.md",
+    "docs/DEPLOYMENT_GUIDE.md",
+)
+UPGRADE_DIRS = ("app", "static", "bin", "runtime", "reference_v1_1", "docs")
 UPGRADE_FILES = (
     "start_sidekick.bat",
     "update_sidekick.bat",
+    "README.md",
     "README_CHURCH_BOOTH.md",
     "VERSION.txt",
 )
@@ -118,6 +124,11 @@ def validate_source_tree(project_root: Path) -> None:
         p = project_root / filename
         if not p.is_file() or p.stat().st_size == 0:
             raise PackagingError(f"Required top-level file missing or empty: {p}")
+
+    for doc_rel in REQUIRED_DOC_FILES:
+        p = project_root / doc_rel
+        if not p.is_file() or p.stat().st_size == 0:
+            raise PackagingError(f"Required documentation file missing or empty: {p}")
 
     for binary in REQUIRED_BINARIES:
         p = project_root / "bin" / binary
@@ -314,6 +325,7 @@ def audit_bundle(bundle_dir: Path) -> None:
         bundle_dir / "static" / "app.js",
         bundle_dir / "VERSION.txt",
         *(bundle_dir / f for f in REQUIRED_TOP_FILES),
+        *(bundle_dir / d for d in REQUIRED_DOC_FILES),
         *(bundle_dir / "bin" / b for b in REQUIRED_BINARIES),
         *(bundle_dir / "reference_v1_1" / a for a in REQUIRED_REFERENCE_ASSETS),
     ]
@@ -362,9 +374,13 @@ def build_portable_bundle(
     for asset in REQUIRED_REFERENCE_ASSETS:
         shutil.copy2(root / "reference_v1_1" / asset, out / "reference_v1_1" / asset)
 
-    # Copy launchers & church operator guide
+    # Copy launchers & church documentation
     for filename in REQUIRED_TOP_FILES:
         shutil.copy2(root / filename, out / filename)
+    for doc_rel in REQUIRED_DOC_FILES:
+        dest_doc = out / doc_rel
+        dest_doc.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(root / doc_rel, dest_doc)
 
     # Write VERSION.txt metadata
     ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")

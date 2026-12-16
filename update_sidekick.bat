@@ -42,7 +42,7 @@ echo.
 set "BACKUP_DIR=%TARGET_DIR%_BACKUP"
 echo Creating safety backup of previous code at "%BACKUP_DIR%" ...
 if not exist "%BACKUP_DIR%" mkdir "%BACKUP_DIR%"
-for %%D in (app static bin runtime reference_v1_1) do (
+for %%D in (app static bin runtime reference_v1_1 docs) do (
     if exist "%TARGET_DIR%\%%D" (
         robocopy "%TARGET_DIR%\%%D" "%BACKUP_DIR%\%%D" /MIR /NFL /NDL /NJH /NJS /NC /NS >nul
         if errorlevel 8 (
@@ -52,12 +52,12 @@ for %%D in (app static bin runtime reference_v1_1) do (
         )
     )
 )
-for %%F in (start_sidekick.bat update_sidekick.bat README_CHURCH_BOOTH.md VERSION.txt) do (
+for %%F in (start_sidekick.bat update_sidekick.bat README.md README_CHURCH_BOOTH.md VERSION.txt) do (
     if exist "%TARGET_DIR%\%%F" copy /y "%TARGET_DIR%\%%F" "%BACKUP_DIR%\%%F" >nul
 )
 
 echo Updating application, portable runtime, and binaries ...
-for %%D in (app static bin runtime reference_v1_1) do (
+for %%D in (app static bin runtime reference_v1_1 docs) do (
     if exist "%SOURCE_DIR%\%%D" (
         robocopy "%SOURCE_DIR%\%%D" "%TARGET_DIR%\%%D" /MIR /NFL /NDL /NJH /NJS /NC /NS >nul
         if errorlevel 8 (
@@ -68,7 +68,7 @@ for %%D in (app static bin runtime reference_v1_1) do (
     )
 )
 
-for %%F in (start_sidekick.bat update_sidekick.bat README_CHURCH_BOOTH.md VERSION.txt) do (
+for %%F in (start_sidekick.bat update_sidekick.bat README.md README_CHURCH_BOOTH.md VERSION.txt) do (
     if exist "%SOURCE_DIR%\%%F" (
         copy /y "%SOURCE_DIR%\%%F" "%TARGET_DIR%\%%F" >nul
         if errorlevel 1 (

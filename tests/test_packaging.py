@@ -37,10 +37,14 @@ def _create_fake_project(root: Path, *, omit_binary: str | None = None, omit_pkg
     (root / "static" / "styles.css").write_text("body{}", encoding="utf-8")
     (root / "static" / "app.js").write_text("console.log('ok');", encoding="utf-8")
 
-    # Launchers & booth guide
+    # Launchers & booth docs
     (root / "start_sidekick.bat").write_text("@echo off\n", encoding="utf-8")
     (root / "update_sidekick.bat").write_text("@echo off\n", encoding="utf-8")
+    (root / "README.md").write_text("# Sidekick\n", encoding="utf-8")
     (root / "README_CHURCH_BOOTH.md").write_text("# Guide\n", encoding="utf-8")
+    (root / "docs").mkdir(parents=True)
+    (root / "docs" / "USER_GUIDE.md").write_text("# User Guide\n", encoding="utf-8")
+    (root / "docs" / "DEPLOYMENT_GUIDE.md").write_text("# Deploy Guide\n", encoding="utf-8")
 
     # Portable /bin executables
     (root / "bin").mkdir(parents=True)
@@ -103,10 +107,10 @@ def test_update_sidekick_bat_preserves_data_and_creates_backup() -> None:
     bat = (PROJECT_ROOT / "update_sidekick.bat").read_text(encoding="utf-8")
     assert "TARGET_DIR" in bat
     assert "_BACKUP" in bat
-    assert "for %%D in (app static bin runtime reference_v1_1)" in bat
+    assert "for %%D in (app static bin runtime reference_v1_1 docs)" in bat
     # Ensure robocopy never mirrors 'data'
     assert "robocopy" in bat
-    assert "%%D in (app static bin runtime reference_v1_1 data)" not in bat
+    assert "%%D in (app static bin runtime reference_v1_1 docs data)" not in bat
 
 
 def test_portable_bundle_includes_required_and_excludes_dev_artifacts(tmp_path: Path) -> None:
@@ -133,7 +137,10 @@ def test_portable_bundle_includes_required_and_excludes_dev_artifacts(tmp_path: 
 
     assert (out / "app" / "main.py").is_file()
     assert (out / "static" / "index.html").is_file()
+    assert (out / "README.md").is_file()
     assert (out / "README_CHURCH_BOOTH.md").is_file()
+    assert (out / "docs" / "USER_GUIDE.md").is_file()
+    assert (out / "docs" / "DEPLOYMENT_GUIDE.md").is_file()
     assert (out / "VERSION.txt").is_file()
     assert list((out / "data").iterdir()) == []
     assert list((out / "temp").iterdir()) == []
