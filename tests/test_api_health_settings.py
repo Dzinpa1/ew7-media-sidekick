@@ -133,10 +133,13 @@ def test_ui_shell_serves_locally_with_zero_external_cdns(tmp_path: Path) -> None
         index_resp = client.get("/")
         css_resp = client.get("/static/styles.css")
         js_resp = client.get("/static/app.js")
+        favicon_resp = client.get("/favicon.ico")
 
     assert index_resp.status_code == 200
     assert css_resp.status_code == 200
     assert js_resp.status_code == 200
+    assert favicon_resp.status_code == 200
+    assert "<svg" in favicon_resp.text
 
     html = index_resp.text
     css = css_resp.text
@@ -159,10 +162,22 @@ def test_ui_shell_serves_locally_with_zero_external_cdns(tmp_path: Path) -> None
     assert 'id="media-loudnorm"' in html
     assert 'id="media-progress-card"' in html
 
+    # Tab 1 Smart Lyrics Rescue controls, emergency bridge, and clipboard fallback
+    assert 'id="lyrics-search-form"' in html
+    assert 'id="lyrics-raw"' in html
+    assert 'id="lyrics-preview-slides"' in html
+    assert 'id="btn-lyrics-copy"' in html
+    assert 'id="btn-lyrics-export"' in html
+    assert 'id="btn-lyrics-save"' in html
+    assert 'id="btn-lyric-video-bridge"' in html
+    assert "Grab Lyric Video Instead" in html
+    assert 'execCommand("copy")' in js
+
     # Tab visibility [hidden] safeguard and Light/Dark theme rules
     assert "[hidden]" in css
     assert "display: none !important;" in css
     assert ".tab-panel:not(.active)" in css
+    assert "color-scheme: dark;" in css
     assert '[data-theme="light"]' in css
     assert "ew7-sidekick-theme" in js
     assert "EventSource" in js

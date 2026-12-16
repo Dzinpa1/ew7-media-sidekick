@@ -1,6 +1,6 @@
 # EasyWorship 7 Media Sidekick — Build Progress & Quality-Gate Log
 
-**Current Phase:** Slice 1 Verified → Awaiting Architect Approval for Slice 2
+**Current Phase:** Slice 2 Verified → Awaiting Architect Approval for Slice 3
 
 **Last Updated:** 2026-12-16
 
@@ -44,15 +44,17 @@
 
   * \[x\] Wired full Tab 2 dual-input UI (URL auto-detect vs YouTube search cards, preset/trim/loudnorm controls, live SSE progress bar).
 
-* \[ \] **Slice 2: Smart Lyrics Rescue & Offline SQLite Vault**
+* \[x\] **Slice 2: Smart Lyrics Rescue & Offline SQLite Vault**
 
-  * Initialize `/data/vault.db` with typo-tolerant search.
+  * \[x\] Installed `beautifulsoup4==4.15.0` and `ddgs==9.16.1` (`from ddgs import DDGS`) and locked `requirements.txt`.
 
-  * Build multi-source cascade (`vault.db` → LRCLIB → DuckDuckGo/web fallback).
+  * \[x\] Initialized `/data/vault.db` (`app/database.py`) with WAL mode, title/artist indexes, deduplicating upsert, and diacritic-/typo-tolerant offline search across `title`, `artist`, and `raw_lyrics` (<100ms).
 
-  * Implement lyric hygiene engine (`[Header]` stripper, 2/4-line `\n\n` splitter, Caps/punctuation cleaner, Ghanaian ASCII fallback).
+  * \[x\] Built multi-source cascade (`app/services/lyrics_engine.py`: `vault.db` → LRCLIB → `ddgs` + `httpx` + `BeautifulSoup` with boilerplate cleanup & bounded timeouts) plus offline degradation.
 
-  * Wire split-pane live editor, `Ctrl+V` clipboard copy (with auto-save to vault), `.txt` export, and **"Grab Lyric Video Instead"** fallback bridge.
+  * \[x\] Implemented projection hygiene engine (`[Header]` stripper, 2/4-line `\n\n` splitter, smart >=80% ALL-CAPS & punctuation cleaner preserving Ghanaian/worship proper nouns, and Ghanaian ASCII fallback `ɛ→e, ɔ→o, ŋ→n`) and collision-safe atomic `.txt` export to `/data/exports/`.
+
+  * \[x\] Wired `/api/lyrics/*` endpoints (`app/routers/lyrics.py`) and full Tab 1 UI (split-pane live editor, source badges, `Copy for EasyWorship` with LAN `execCommand` fallback + auto-save to vault, `Export .txt`, `Browse Vault`, and **"Grab Lyric Video Instead"** emergency bridge to Tab 2).
 
 * \[ \] **Slice 3: WhatsApp Setlist Prep & 1-Click Engine Updater**
 
@@ -193,4 +195,73 @@ tests/test_media_engine.py::test_pipeline_success_moves_atomically_and_cleans_te
 tests/test_media_engine.py::test_pipeline_failure_cleans_temp_and_leaves_ew7_clean PASSED [100%]
 
 ======================== 34 passed, 1 warning in 3.45s ========================
+```
+
+### Slice 2 — Verified (2026-12-16)
+* **Live Chrome E2E Check (`http://127.0.0.1:8000`):** Hard reload produced **0 console errors** and **0 failed requests** (including `/static/favicon.svg` & `/favicon.ico` → `200`). Verified Ghanaian UTF-8 (`ɛ`, `ɔ`, `ŋ`) + ALL-CAPS cleaning (`"HALLELUJAH TO ONYAME,"` → `"Hallelujah to Onyame"`), ASCII Fallback toggle ON/OFF, `Save to Vault`, `Export .txt` (`data/exports/Mɛkra Nyi Awurade Ayɛ.txt`), ASCII-folded `"Mekra"` vault lookup with `Local Vault` badge, and zero-result `"Grab Lyric Video Instead"` emergency bridge launching Tab 2 YouTube search.
+* **Offline & JS Hygiene:** Zero external CSS/JS CDN links in `/static/*`; `color-scheme: dark` / `light` added for native dark checkboxes/radios; `.\bin\deno.exe check static\app.js` passed (`OK`); `./temp/` empty (`0` items); offline Vault search on 151 songs verified `<100ms`.
+* **Exact `pytest` Output (`.venv\Scripts\pytest.exe -v`):**
+```text
+============================= test session starts =============================
+platform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0 -- C:\Projects\EW7-Sidekick\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Projects\EW7-Sidekick
+configfile: pytest.ini
+testpaths: tests
+plugins: anyio-4.16.0
+collecting ... collected 51 items
+
+tests/test_api_health_settings.py::test_health_endpoint_in_dev_mode_with_binaries PASSED [  1%]
+tests/test_api_health_settings.py::test_health_endpoint_reports_missing_binaries PASSED [  3%]
+tests/test_api_health_settings.py::test_settings_get_and_post_persists_and_toggles_dev_mode PASSED [  5%]
+tests/test_api_health_settings.py::test_settings_post_invalid_payload_returns_422_json PASSED [  7%]
+tests/test_api_health_settings.py::test_get_bind_host_respects_lan_bind_setting PASSED [  9%]
+tests/test_api_health_settings.py::test_ui_shell_serves_locally_with_zero_external_cdns PASSED [ 11%]
+tests/test_api_health_settings.py::test_no_hardcoded_personal_user_paths_in_app_or_static PASSED [ 13%]
+tests/test_api_lyrics.py::test_vault_list_and_upsert_endpoints PASSED    [ 15%]
+tests/test_api_lyrics.py::test_lyrics_format_endpoint PASSED             [ 17%]
+tests/test_api_lyrics.py::test_lyrics_search_endpoint_offline_fallback_and_empty_query PASSED [ 19%]
+tests/test_api_lyrics.py::test_lyrics_export_endpoint_writes_txt_and_autosaves_vault PASSED [ 21%]
+tests/test_api_media.py::test_media_search_returns_top_results_with_thumbnail_fallback PASSED [ 23%]
+tests/test_api_media.py::test_media_search_empty_query_and_missing_binaries PASSED [ 25%]
+tests/test_api_media.py::test_media_inspect_valid_and_invalid_urls PASSED [ 27%]
+tests/test_api_media.py::test_media_download_and_sse_progress_stream_success PASSED [ 29%]
+tests/test_api_media.py::test_media_download_validation_and_unknown_job_404 PASSED [ 31%]
+tests/test_config.py::test_load_settings_creates_default_config PASSED   [ 33%]
+tests/test_config.py::test_save_and_reload_settings_persists PASSED      [ 35%]
+tests/test_config.py::test_dev_mode_fallback_creates_data_dev_ew7_folders PASSED [ 37%]
+tests/test_config.py::test_real_ew7_folders_disable_dev_mode PASSED      [ 39%]
+tests/test_config.py::test_partial_missing_folder_triggers_dev_mode_for_missing_only PASSED [ 41%]
+tests/test_config.py::test_corrupt_config_recovers_safely PASSED         [ 43%]
+tests/test_config.py::test_check_binaries_detects_yt_dlp_ffmpeg_and_deno PASSED [ 45%]
+tests/test_config.py::test_unwritable_resolved_folder_reports_folder_error PASSED [ 47%]
+tests/test_config.py::test_cleanup_stale_temp_removes_old_and_keeps_recent PASSED [ 49%]
+tests/test_config.py::test_app_settings_rejects_invalid_values PASSED    [ 50%]
+tests/test_database.py::test_vault_initializes_schema_and_indexes PASSED [ 52%]
+tests/test_database.py::test_vault_upsert_deduplicates_normalized_title_and_artist PASSED [ 54%]
+tests/test_database.py::test_vault_diacritic_and_typo_tolerant_search PASSED [ 56%]
+tests/test_database.py::test_vault_chorus_line_search_ranks_title_above_body PASSED [ 58%]
+tests/test_database.py::test_vault_offline_search_is_under_100ms PASSED  [ 60%]
+tests/test_lyrics_engine.py::test_format_lyrics_strips_headers_and_splits_2_and_4_lines PASSED [ 62%]
+tests/test_lyrics_engine.py::test_smart_all_caps_cleaning_preserves_mixed_case_and_proper_nouns PASSED [ 64%]
+tests/test_lyrics_engine.py::test_ghanaian_ascii_fallback_toggle PASSED  [ 66%]
+tests/test_lyrics_engine.py::test_strip_synced_timestamps_and_html_boilerplate_cleanup PASSED [ 68%]
+tests/test_lyrics_engine.py::test_search_cascade_vault_first_then_lrclib_dedup PASSED [ 70%]
+tests/test_lyrics_engine.py::test_search_cascade_ddgs_fallback_when_lrclib_misses PASSED [ 72%]
+tests/test_lyrics_engine.py::test_search_offline_resilience_still_returns_vault_hits PASSED [ 74%]
+tests/test_lyrics_engine.py::test_export_lyrics_txt_sanitizes_avoids_collisions_and_saves_to_vault PASSED [ 76%]
+tests/test_media_engine.py::test_sanitize_filename_strips_all_windows_illegal_chars PASSED [ 78%]
+tests/test_media_engine.py::test_sanitize_filename_preserves_ghanaian_utf8_and_caps_120 PASSED [ 80%]
+tests/test_media_engine.py::test_sanitize_filename_guards_reserved_windows_names_and_empty PASSED [ 82%]
+tests/test_media_engine.py::test_validate_media_url_accepts_http_and_rejects_invalid PASSED [ 84%]
+tests/test_media_engine.py::test_parse_timestamp_and_trim_range PASSED   [ 86%]
+tests/test_media_engine.py::test_extract_thumbnail_falls_back_to_last_thumbnails_entry PASSED [ 88%]
+tests/test_media_engine.py::test_build_ytdlp_download_command_uses_portable_bin_and_h264_aac PASSED [ 90%]
+tests/test_media_engine.py::test_build_ffmpeg_command_fast_copy_and_reencode_paths PASSED [ 92%]
+tests/test_media_engine.py::test_collision_safe_atomic_deliver_never_overwrites PASSED [ 94%]
+tests/test_media_engine.py::test_cross_drive_atomic_deliver_and_cleanup_on_error PASSED [ 96%]
+tests/test_media_engine.py::test_pipeline_success_moves_atomically_and_cleans_temp PASSED [ 98%]
+tests/test_media_engine.py::test_pipeline_failure_cleans_temp_and_leaves_ew7_clean PASSED [100%]
+
+======================== 51 passed, 1 warning in 4.38s ========================
 ```

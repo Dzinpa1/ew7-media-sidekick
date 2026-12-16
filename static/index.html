@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>EasyWorship 7 Media Sidekick</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
@@ -114,31 +115,148 @@
         <div class="panel-header">
           <div>
             <h2>Smart Lyrics Rescue &amp; Offline Vault</h2>
-            <p class="panel-desc">Search local SQLite vault first, then LRCLIB &amp; web fallback. Format clean blank-line slides for instant EasyWorship paste.</p>
+            <p class="panel-desc">Searches local SQLite vault first (offline-ready), then LRCLIB &amp; web fallback. Paste or edit any chorus and copy exact <code>\n\n</code> EasyWorship slides.</p>
           </div>
-          <span class="slice-pill">Scheduled: Slice 2</span>
+          <span class="slice-pill slice-pill-ready">Active Module</span>
         </div>
 
+        <!-- Search & Vault Bar -->
         <div class="shell-card">
-          <div class="shell-row">
-            <input type="text" class="input" placeholder="Search song title, chorus line, or artist (English, Twi, Ga, Ewe)..." disabled />
-            <button type="button" class="btn btn-primary" disabled>Search Lyrics</button>
+          <form id="lyrics-search-form" class="lyrics-search-form" novalidate>
+            <div class="shell-row">
+              <input
+                type="text"
+                class="input"
+                id="lyrics-query-input"
+                placeholder="Search song title, artist, or chorus line (English, Twi, Ga, Ewe)..."
+                autocomplete="off"
+                required
+              />
+              <button type="submit" class="btn btn-primary" id="btn-lyrics-search">Search Lyrics</button>
+              <button type="button" class="btn btn-secondary" id="btn-lyrics-vault">Browse Vault (0)</button>
+            </div>
+          </form>
+
+          <div class="form-feedback hidden" id="lyrics-warning" role="status"></div>
+          <div class="form-feedback hidden" id="lyrics-error" role="alert"></div>
+
+          <!-- Zero-Result Emergency Bridge -->
+          <div class="emergency-bridge hidden" id="lyrics-empty-bridge">
+            <div class="emergency-bridge-text">
+              <strong>No lyrics found for <span id="lyrics-empty-query"></span></strong>
+              <p>Need it live right now? Jump straight to Tab 2 and grab a lyric video into EasyWorship.</p>
+            </div>
+            <button type="button" class="btn btn-warning" id="btn-lyric-video-bridge">
+              Grab Lyric Video Instead
+            </button>
           </div>
+
+          <!-- Clickable Search / Vault Results -->
+          <div class="lyrics-results-wrap hidden" id="lyrics-results-section">
+            <div class="results-header">
+              <h3 id="lyrics-results-heading">Search Results</h3>
+              <span class="results-count" id="lyrics-results-count">0 matches</span>
+            </div>
+            <div class="lyrics-results-list" id="lyrics-results-list"></div>
+          </div>
+        </div>
+
+        <!-- Projection Hygiene Controls + Split-Pane Editor -->
+        <div class="shell-card">
+          <div class="lyrics-hygiene-bar" aria-label="Projection Hygiene Controls">
+            <label class="hygiene-toggle">
+              <input type="checkbox" id="lyrics-strip-headers" checked />
+              <span>Strip <code>[Headers]</code></span>
+            </label>
+
+            <div class="hygiene-radio-group" role="radiogroup" aria-label="Slide Grouping">
+              <span class="hygiene-label">Slide Grouping:</span>
+              <label class="radio-pill">
+                <input type="radio" name="lyrics_slide_lines" id="lyrics-slide-lines-2" value="2" checked />
+                <span>2 lines</span>
+              </label>
+              <label class="radio-pill">
+                <input type="radio" name="lyrics_slide_lines" id="lyrics-slide-lines-4" value="4" />
+                <span>4 lines</span>
+              </label>
+            </div>
+
+            <label class="hygiene-toggle">
+              <input type="checkbox" id="lyrics-clean-caps" checked />
+              <span>Clean Caps &amp; Punctuation</span>
+            </label>
+
+            <label class="hygiene-toggle">
+              <input type="checkbox" id="lyrics-ascii-fallback" />
+              <span>ASCII Fallback (&#x025B;&#x2192;e, &#x0254;&#x2192;o, &#x014B;&#x2192;n)</span>
+            </label>
+          </div>
+
+          <div class="lyrics-split-grid">
+            <!-- Left Pane: Editable Song & Raw Lyrics -->
+            <div class="lyrics-pane">
+              <div class="pane-header">
+                <h3>Raw Lyrics Editor</h3>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-lyrics-clear">New / Clear</button>
+              </div>
+
+              <div class="lyrics-meta-grid">
+                <label class="field">
+                  <span>Song Title</span>
+                  <input type="text" class="input" id="lyrics-title" placeholder="e.g. M&#x025B;kra Hyira Awurade" autocomplete="off" />
+                </label>
+                <label class="field">
+                  <span>Artist / Choir (optional)</span>
+                  <input type="text" class="input" id="lyrics-artist" placeholder="e.g. Sinach / IPHC Choir" autocomplete="off" />
+                </label>
+                <label class="field">
+                  <span>Language</span>
+                  <select class="input" id="lyrics-language">
+                    <option value="en">English</option>
+                    <option value="tw">Twi</option>
+                    <option value="ga">Ga</option>
+                    <option value="ee">Ewe</option>
+                    <option value="other">Other</option>
+                  </select>
+                </label>
+              </div>
+
+              <label class="field lyrics-textarea-field">
+                <span>Raw Lyrics (paste or edit directly)</span>
+                <textarea
+                  class="input lyrics-textarea"
+                  id="lyrics-raw"
+                  rows="13"
+                  placeholder="Paste local Ghanaian choruses or click a search result above..."
+                ></textarea>
+              </label>
+            </div>
+
+            <!-- Right Pane: Live EasyWorship Slide Preview -->
+            <div class="lyrics-pane">
+              <div class="pane-header">
+                <h3>EasyWorship Slide Preview</h3>
+                <span class="slice-pill" id="lyrics-slide-count">0 slides</span>
+              </div>
+
+              <div class="slides-preview-box" id="lyrics-preview-slides" aria-live="polite">
+                <div class="slides-empty">Type or paste lyrics on the left to preview live EasyWorship <code>\n\n</code> slides.</div>
+              </div>
+
+              <div class="lyrics-actions-bar">
+                <button type="button" class="btn btn-primary" id="btn-lyrics-copy">Copy for EasyWorship</button>
+                <button type="button" class="btn btn-secondary" id="btn-lyrics-export">Export .txt</button>
+                <button type="button" class="btn btn-ghost" id="btn-lyrics-save">Save to Vault</button>
+              </div>
+
+              <div class="form-feedback hidden" id="lyrics-action-feedback" role="status"></div>
+            </div>
+          </div>
+
           <div class="hygiene-preview">
-            <span class="chip">Strip [Headers]: ON</span>
-            <span class="chip" id="chip-slide-lines">Slide Grouping: 2 lines</span>
-            <span class="chip">Clean Caps &amp; Punctuation: ON</span>
-            <span class="chip" id="chip-ascii-fallback">ASCII Fallback (&#x025B;&#x2192;e, &#x0254;&#x2192;o, &#x014B;&#x2192;n): OFF</span>
-          </div>
-          <div class="split-placeholder">
-            <div class="placeholder-box">
-              <h3>Raw Lyrics Editor</h3>
-              <p>Paste custom Ghanaian choruses or edit fetched songs before copying to EasyWorship 7.</p>
-            </div>
-            <div class="placeholder-box">
-              <h3>EasyWorship Slide Preview</h3>
-              <p>Live <code>\n\n</code> slide blocks with 1-click Copy for EasyWorship and auto-save to <code>/data/vault.db</code>.</p>
-            </div>
+            <span class="chip" id="chip-slide-lines">Default Slide Grouping: 2 lines</span>
+            <span class="chip" id="chip-ascii-fallback">Default ASCII Fallback (&#x025B;&#x2192;e, &#x0254;&#x2192;o, &#x014B;&#x2192;n): OFF</span>
+            <span class="chip">Offline Vault: /data/vault.db</span>
           </div>
         </div>
       </section>

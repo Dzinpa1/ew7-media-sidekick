@@ -49,6 +49,36 @@
     inputAsciiFallback: document.getElementById("input-ascii-fallback"),
     inputLanBind: document.getElementById("input-lan-bind"),
     toast: document.getElementById("toast"),
+    // Tab 1: Smart Lyrics Rescue
+    lyricsSearchForm: document.getElementById("lyrics-search-form"),
+    lyricsQueryInput: document.getElementById("lyrics-query-input"),
+    btnLyricsSearch: document.getElementById("btn-lyrics-search"),
+    btnLyricsVault: document.getElementById("btn-lyrics-vault"),
+    lyricsWarning: document.getElementById("lyrics-warning"),
+    lyricsError: document.getElementById("lyrics-error"),
+    lyricsEmptyBridge: document.getElementById("lyrics-empty-bridge"),
+    lyricsEmptyQuery: document.getElementById("lyrics-empty-query"),
+    btnLyricVideoBridge: document.getElementById("btn-lyric-video-bridge"),
+    lyricsResultsSection: document.getElementById("lyrics-results-section"),
+    lyricsResultsHeading: document.getElementById("lyrics-results-heading"),
+    lyricsResultsCount: document.getElementById("lyrics-results-count"),
+    lyricsResultsList: document.getElementById("lyrics-results-list"),
+    lyricsStripHeaders: document.getElementById("lyrics-strip-headers"),
+    lyricsSlideLines2: document.getElementById("lyrics-slide-lines-2"),
+    lyricsSlideLines4: document.getElementById("lyrics-slide-lines-4"),
+    lyricsCleanCaps: document.getElementById("lyrics-clean-caps"),
+    lyricsAsciiFallback: document.getElementById("lyrics-ascii-fallback"),
+    lyricsTitle: document.getElementById("lyrics-title"),
+    lyricsArtist: document.getElementById("lyrics-artist"),
+    lyricsLanguage: document.getElementById("lyrics-language"),
+    lyricsRaw: document.getElementById("lyrics-raw"),
+    btnLyricsClear: document.getElementById("btn-lyrics-clear"),
+    lyricsSlideCount: document.getElementById("lyrics-slide-count"),
+    lyricsPreviewSlides: document.getElementById("lyrics-preview-slides"),
+    btnLyricsCopy: document.getElementById("btn-lyrics-copy"),
+    btnLyricsExport: document.getElementById("btn-lyrics-export"),
+    btnLyricsSave: document.getElementById("btn-lyrics-save"),
+    lyricsActionFeedback: document.getElementById("lyrics-action-feedback"),
     // Tab 2: Video & Audio Drop
     mediaSearchForm: document.getElementById("media-search-form"),
     mediaQueryInput: document.getElementById("media-query-input"),
@@ -86,7 +116,14 @@
   let selectedMedia = null;
   let currentResults = [];
   let latestHealth = null;
-  let mediaDefaultsInitialized = false;
+  let defaultsInitialized = false;
+
+  // Tab 1 Lyrics state
+  let currentLyricResults = [];
+  let activeLyricSource = "manual";
+  let lastFormattedText = "";
+  let lastSearchedLyricQuery = "";
+  let formatDebounceTimer = null;
 
   function showToast(message, variant = "ok") {
     elements.toast.textContent = message;
@@ -96,7 +133,7 @@
     }
     toastTimer = window.setTimeout(() => {
       elements.toast.classList.add("hidden");
-    }, 3200);
+    }, 3400);
   }
 
   function setBadge(el, state, label, title) {
@@ -206,8 +243,8 @@
   }
 
   function applySettingsSummaryChips(settings) {
-    elements.chipSlideLines.textContent = `Slide Grouping: ${settings.default_slide_lines} lines`;
-    elements.chipAsciiFallback.textContent = `ASCII Fallback (\u025B\u2192e, \u0254\u2192o, \u014B\u2192n): ${
+    elements.chipSlideLines.textContent = `Default Slide Grouping: ${settings.default_slide_lines} lines`;
+    elements.chipAsciiFallback.textContent = `Default ASCII Fallback (\u025B\u2192e, \u0254\u2192o, \u014B\u2192n): ${
       settings.default_ascii_fallback ? "ON" : "OFF"
     }`;
     const presetLabels = {
@@ -222,10 +259,19 @@
       settings.default_loudnorm ? "ON" : "OFF"
     }`;
 
-    if (!mediaDefaultsInitialized) {
+    if (!defaultsInitialized) {
       elements.mediaPreset.value = settings.default_video_preset || "720p";
       elements.mediaLoudnorm.checked = Boolean(settings.default_loudnorm);
-      mediaDefaultsInitialized = true;
+      if (Number(settings.default_slide_lines) === 4) {
+        elements.lyricsSlideLines4.checked = true;
+      } else {
+        elements.lyricsSlideLines2.checked = true;
+      }
+      elements.lyricsAsciiFallback.checked = Boolean(settings.default_ascii_fallback);
+      defaultsInitialized = true;
+      if (elements.lyricsRaw.value.trim()) {
+        formatLyricsLive();
+      }
     }
   }
 
@@ -332,7 +378,7 @@
         return;
       }
 
-      mediaDefaultsInitialized = false;
+      defaultsInitialized = false;
       populateSettingsForm(body);
       await refreshHealth();
       setFormFeedback("Settings saved to /data/config.json.", "success");
@@ -342,6 +388,472 @@
     } finally {
       elements.btnSaveSettings.disabled = false;
     }
+  }
+
+  // --- Tab 1: Smart Lyrics Rescue & Offline Vault ---
+
+  function getSelectedSlideLines() {
+    return elements.lyricsSlideLines4.checked ? 4 : 2;
+  }
+
+  function setLyricsBanner(el, message, type) {
+    if (!message) {
+      el.classList.add("hidden");
+      el.textContent = "";
+      return;
+    }
+    el.textContent = message;
+    el.className = `form-feedback ${type}`;
+  }
+
+  function getSourceMeta(source) {
+    if (source === "vault") return { label: "Local Vault", cls: "source-vault" };
+    if (source === "lrclib") return { label: "LRCLIB", cls: "source-lrclib" };
+    if (source === "web") return { label: "Web", cls: "source-web" };
+    return { label: "Local Vault", cls: "source-vault" };
+  }
+
+  async function refreshVaultCount() {
+    try {
+      const resp = await fetch("/api/lyrics/vault", { cache: "no-store" });
+      if (!resp.ok) return;
+      const songs = await resp.json();
+      elements.btnLyricsVault.textContent = `Browse Vault (${songs.length})`;
+    } catch (_err) {
+      // Non-fatal on startup.
+    }
+  }
+
+  function renderLyricResults(items, headingText) {
+    currentLyricResults = items || [];
+    elements.lyricsResultsList.innerHTML = "";
+
+    if (!currentLyricResults.length) {
+      elements.lyricsResultsSection.classList.add("hidden");
+      return;
+    }
+
+    elements.lyricsResultsHeading.textContent = headingText;
+    elements.lyricsResultsCount.textContent = `${currentLyricResults.length} match${
+      currentLyricResults.length === 1 ? "" : "es"
+    }`;
+
+    currentLyricResults.forEach((item, index) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "lyric-result-item";
+
+      const top = document.createElement("div");
+      top.className = "lyric-result-top";
+
+      const titleSpan = document.createElement("span");
+      titleSpan.className = "lyric-result-title";
+      titleSpan.textContent = item.title;
+
+      const meta = getSourceMeta(item.source);
+      const badge = document.createElement("span");
+      badge.className = `source-tag ${meta.cls}`;
+      badge.textContent = meta.label;
+
+      top.appendChild(titleSpan);
+      top.appendChild(badge);
+      btn.appendChild(top);
+
+      if (item.artist) {
+        const artistSpan = document.createElement("span");
+        artistSpan.className = "lyric-result-artist";
+        artistSpan.textContent = item.artist;
+        btn.appendChild(artistSpan);
+      }
+
+      const snippetText =
+        item.snippet ||
+        (item.raw_lyrics || "")
+          .split(/\r?\n/)
+          .map((line) => line.trim())
+          .find((line) => line.length > 0) ||
+        "";
+      if (snippetText) {
+        const snippetSpan = document.createElement("span");
+        snippetSpan.className = "lyric-result-snippet";
+        snippetSpan.textContent = snippetText;
+        btn.appendChild(snippetSpan);
+      }
+
+      btn.addEventListener("click", () => {
+        Array.from(elements.lyricsResultsList.children).forEach((child, idx) => {
+          child.classList.toggle("is-selected", idx === index);
+        });
+        loadLyricIntoEditor(item);
+      });
+
+      elements.lyricsResultsList.appendChild(btn);
+    });
+
+    elements.lyricsResultsSection.classList.remove("hidden");
+  }
+
+  function loadLyricIntoEditor(item) {
+    elements.lyricsTitle.value = item.title || "";
+    elements.lyricsArtist.value = item.artist || "";
+    elements.lyricsLanguage.value = ["en", "tw", "ga", "ee", "other"].includes(item.language)
+      ? item.language
+      : "en";
+    elements.lyricsRaw.value = item.raw_lyrics || "";
+    activeLyricSource = item.source || "manual";
+    setLyricsBanner(elements.lyricsActionFeedback, "", "");
+    formatLyricsLive();
+  }
+
+  function renderSlideCards(slides) {
+    elements.lyricsPreviewSlides.innerHTML = "";
+    elements.lyricsSlideCount.textContent = `${slides.length} slide${slides.length === 1 ? "" : "s"}`;
+
+    if (!slides.length) {
+      const empty = document.createElement("div");
+      empty.className = "slides-empty";
+      empty.textContent =
+        "Type or paste lyrics on the left to preview live EasyWorship blank-line slides.";
+      elements.lyricsPreviewSlides.appendChild(empty);
+      return;
+    }
+
+    slides.forEach((slideText, idx) => {
+      const card = document.createElement("article");
+      card.className = "slide-card";
+
+      const num = document.createElement("span");
+      num.className = "slide-card-num";
+      num.textContent = `Slide ${idx + 1}`;
+
+      const pre = document.createElement("pre");
+      pre.className = "slide-card-body";
+      pre.textContent = slideText;
+
+      card.appendChild(num);
+      card.appendChild(pre);
+      elements.lyricsPreviewSlides.appendChild(card);
+    });
+  }
+
+  async function formatLyricsLive() {
+    const raw = elements.lyricsRaw.value;
+    if (!raw.trim()) {
+      lastFormattedText = "";
+      renderSlideCards([]);
+      return { formatted_text: "", slides: [], slide_count: 0 };
+    }
+
+    const payload = {
+      raw_lyrics: raw,
+      strip_headers: elements.lyricsStripHeaders.checked,
+      slide_lines: getSelectedSlideLines(),
+      clean_caps_punctuation: elements.lyricsCleanCaps.checked,
+      ascii_fallback: elements.lyricsAsciiFallback.checked,
+    };
+
+    try {
+      const resp = await fetch("/api/lyrics/format", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!resp.ok) {
+        return null;
+      }
+      const data = await resp.json();
+      lastFormattedText = data.formatted_text || "";
+      renderSlideCards(data.slides || []);
+      return data;
+    } catch (_err) {
+      return null;
+    }
+  }
+
+  function scheduleLiveFormat() {
+    if (formatDebounceTimer) {
+      window.clearTimeout(formatDebounceTimer);
+    }
+    formatDebounceTimer = window.setTimeout(() => {
+      formatLyricsLive();
+    }, 120);
+  }
+
+  async function handleLyricsSearch(event) {
+    event.preventDefault();
+    setLyricsBanner(elements.lyricsWarning, "", "");
+    setLyricsBanner(elements.lyricsError, "", "");
+    elements.lyricsEmptyBridge.classList.add("hidden");
+
+    const query = elements.lyricsQueryInput.value.trim();
+    if (!query) {
+      setLyricsBanner(elements.lyricsError, "Enter a song title, artist, or chorus line to search.", "error");
+      return;
+    }
+
+    lastSearchedLyricQuery = query;
+    elements.btnLyricsSearch.disabled = true;
+    elements.btnLyricsSearch.textContent = "Searching...";
+
+    try {
+      const resp = await fetch(`/api/lyrics/search?q=${encodeURIComponent(query)}`, {
+        cache: "no-store",
+      });
+      const body = await resp.json();
+      if (!resp.ok) {
+        setLyricsBanner(elements.lyricsError, body.detail || "Lyrics search failed.", "error");
+        renderLyricResults([], "Search Results");
+        return;
+      }
+
+      if (body.warning) {
+        setLyricsBanner(elements.lyricsWarning, body.warning, "warning");
+      }
+
+      if (!body.results || !body.results.length) {
+        renderLyricResults([], "Search Results");
+        elements.lyricsEmptyQuery.textContent = `"${query}"`;
+        elements.lyricsEmptyBridge.classList.remove("hidden");
+        return;
+      }
+
+      renderLyricResults(body.results, `Results for "${query}"`);
+      // Auto-load the top result if editor is currently empty for rapid Sunday rescue
+      if (!elements.lyricsRaw.value.trim()) {
+        loadLyricIntoEditor(body.results[0]);
+      }
+    } catch (_err) {
+      setLyricsBanner(elements.lyricsError, "Could not reach local lyrics service.", "error");
+    } finally {
+      elements.btnLyricsSearch.disabled = false;
+      elements.btnLyricsSearch.textContent = "Search Lyrics";
+    }
+  }
+
+  async function handleBrowseVault() {
+    setLyricsBanner(elements.lyricsWarning, "", "");
+    setLyricsBanner(elements.lyricsError, "", "");
+    elements.lyricsEmptyBridge.classList.add("hidden");
+
+    try {
+      const resp = await fetch("/api/lyrics/vault", { cache: "no-store" });
+      if (!resp.ok) {
+        setLyricsBanner(elements.lyricsError, "Could not read offline vault.", "error");
+        return;
+      }
+      const songs = await resp.json();
+      elements.btnLyricsVault.textContent = `Browse Vault (${songs.length})`;
+      if (!songs.length) {
+        renderLyricResults([], "Offline Vault");
+        setLyricsBanner(
+          elements.lyricsWarning,
+          "Offline Vault is empty. Paste or fetch any song and click Copy or Save to store it locally.",
+          "warning"
+        );
+        return;
+      }
+      const tagged = songs.map((s) => ({ ...s, source: "vault" }));
+      renderLyricResults(tagged, "Offline Vault Songs");
+    } catch (_err) {
+      setLyricsBanner(elements.lyricsError, "Could not reach /api/lyrics/vault.", "error");
+    }
+  }
+
+  async function saveCurrentSongToVault({ silent = false } = {}) {
+    const rawLyrics = elements.lyricsRaw.value.trim();
+    if (!rawLyrics) {
+      if (!silent) {
+        setLyricsBanner(elements.lyricsActionFeedback, "Paste or enter lyrics before saving.", "error");
+      }
+      return null;
+    }
+
+    const fallbackTitle =
+      rawLyrics
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .find((line) => line.length > 0 && !line.startsWith("[")) || "Untitled Song";
+    const title = elements.lyricsTitle.value.trim() || fallbackTitle.slice(0, 80);
+    if (!elements.lyricsTitle.value.trim()) {
+      elements.lyricsTitle.value = title;
+    }
+
+    const payload = {
+      title,
+      artist: elements.lyricsArtist.value.trim(),
+      language: elements.lyricsLanguage.value || "en",
+      raw_lyrics: rawLyrics,
+      source: activeLyricSource || "manual",
+    };
+
+    try {
+      const resp = await fetch("/api/lyrics/vault", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const body = await resp.json();
+      if (!resp.ok) {
+        if (!silent) {
+          setLyricsBanner(elements.lyricsActionFeedback, body.detail || "Could not save song.", "error");
+        }
+        return null;
+      }
+      activeLyricSource = "vault";
+      await refreshVaultCount();
+      if (!silent) {
+        setLyricsBanner(elements.lyricsActionFeedback, `Saved "${body.title}" to offline vault.`, "success");
+        showToast("Saved to offline vault.", "ok");
+      }
+      return body;
+    } catch (_err) {
+      if (!silent) {
+        setLyricsBanner(elements.lyricsActionFeedback, "Error saving song to vault.", "error");
+      }
+      return null;
+    }
+  }
+
+  async function copyTextToClipboard(text) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch (_err) {
+        // Fall through to execCommand fallback (e.g. non-secure LAN HTTP context).
+      }
+    }
+
+    const helper = document.createElement("textarea");
+    helper.value = text;
+    helper.setAttribute("readonly", "");
+    helper.style.position = "fixed";
+    helper.style.opacity = "0";
+    helper.style.pointerEvents = "none";
+    document.body.appendChild(helper);
+    helper.select();
+    helper.setSelectionRange(0, helper.value.length);
+
+    let copied = false;
+    try {
+      copied = document.execCommand("copy");
+    } catch (_err) {
+      copied = false;
+    } finally {
+      document.body.removeChild(helper);
+    }
+    return copied;
+  }
+
+  async function handleCopyForEasyWorship() {
+    setLyricsBanner(elements.lyricsActionFeedback, "", "");
+    if (!elements.lyricsRaw.value.trim()) {
+      setLyricsBanner(elements.lyricsActionFeedback, "Enter or select lyrics before copying.", "error");
+      return;
+    }
+
+    const formatted = await formatLyricsLive();
+    const textToCopy = (formatted && formatted.formatted_text) || lastFormattedText;
+    if (!textToCopy) {
+      setLyricsBanner(elements.lyricsActionFeedback, "Nothing to copy after formatting.", "error");
+      return;
+    }
+
+    const copied = await copyTextToClipboard(textToCopy);
+    if (!copied) {
+      setLyricsBanner(
+        elements.lyricsActionFeedback,
+        "Browser blocked clipboard access. Please copy manually or use Export .txt.",
+        "error"
+      );
+      return;
+    }
+
+    await saveCurrentSongToVault({ silent: true });
+    setLyricsBanner(
+      elements.lyricsActionFeedback,
+      "Copied! Paste into EasyWorship with Ctrl+V (auto-saved to offline vault).",
+      "success"
+    );
+    showToast("Copied! Paste into EasyWorship with Ctrl+V", "ok");
+  }
+
+  async function handleExportLyricsTxt() {
+    setLyricsBanner(elements.lyricsActionFeedback, "", "");
+    const rawLyrics = elements.lyricsRaw.value.trim();
+    if (!rawLyrics) {
+      setLyricsBanner(elements.lyricsActionFeedback, "Enter or select lyrics before exporting.", "error");
+      return;
+    }
+
+    const fallbackTitle =
+      rawLyrics
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .find((line) => line.length > 0 && !line.startsWith("[")) || "Untitled Song";
+    const title = elements.lyricsTitle.value.trim() || fallbackTitle.slice(0, 80);
+    if (!elements.lyricsTitle.value.trim()) {
+      elements.lyricsTitle.value = title;
+    }
+
+    const payload = {
+      title,
+      artist: elements.lyricsArtist.value.trim(),
+      language: elements.lyricsLanguage.value || "en",
+      raw_lyrics: rawLyrics,
+      source: activeLyricSource || "manual",
+      strip_headers: elements.lyricsStripHeaders.checked,
+      slide_lines: getSelectedSlideLines(),
+      clean_caps_punctuation: elements.lyricsCleanCaps.checked,
+      ascii_fallback: elements.lyricsAsciiFallback.checked,
+    };
+
+    elements.btnLyricsExport.disabled = true;
+    try {
+      const resp = await fetch("/api/lyrics/export", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const body = await resp.json();
+      if (!resp.ok) {
+        setLyricsBanner(elements.lyricsActionFeedback, body.detail || "Export failed.", "error");
+        return;
+      }
+      activeLyricSource = "vault";
+      await refreshVaultCount();
+      setLyricsBanner(
+        elements.lyricsActionFeedback,
+        `Exported "${body.filename}" (${body.slide_count} slides) and saved to offline vault.`,
+        "success"
+      );
+      showToast(`Exported ${body.filename}`, "ok");
+    } catch (_err) {
+      setLyricsBanner(elements.lyricsActionFeedback, "Error reaching /api/lyrics/export.", "error");
+    } finally {
+      elements.btnLyricsExport.disabled = false;
+    }
+  }
+
+  function clearLyricsEditor() {
+    elements.lyricsTitle.value = "";
+    elements.lyricsArtist.value = "";
+    elements.lyricsLanguage.value = "en";
+    elements.lyricsRaw.value = "";
+    activeLyricSource = "manual";
+    lastFormattedText = "";
+    renderSlideCards([]);
+    setLyricsBanner(elements.lyricsActionFeedback, "", "");
+    elements.lyricsTitle.focus();
+  }
+
+  function triggerLyricVideoEmergencyBridge() {
+    const query = (lastSearchedLyricQuery || elements.lyricsQueryInput.value || "").trim();
+    if (!query) return;
+    switchTab("media");
+    elements.mediaQueryInput.value = `${query} lyric video`;
+    updateMediaInputMode();
+    lookupMediaQuery();
   }
 
   // --- Tab 2: Video & Audio Dropper ---
@@ -513,8 +1025,7 @@
     elements.mediaResultsSection.classList.remove("hidden");
   }
 
-  async function handleMediaLookup(event) {
-    event.preventDefault();
+  async function lookupMediaQuery() {
     setMediaError("");
     const raw = elements.mediaQueryInput.value.trim();
     if (!raw) {
@@ -562,6 +1073,11 @@
       elements.btnMediaLookup.disabled = false;
       updateMediaInputMode();
     }
+  }
+
+  async function handleMediaLookup(event) {
+    event.preventDefault();
+    await lookupMediaQuery();
   }
 
   function closeActiveStream() {
@@ -715,6 +1231,21 @@
       }
     });
 
+    // Tab 1 Lyrics events
+    elements.lyricsSearchForm.addEventListener("submit", handleLyricsSearch);
+    elements.btnLyricsVault.addEventListener("click", handleBrowseVault);
+    elements.btnLyricVideoBridge.addEventListener("click", triggerLyricVideoEmergencyBridge);
+    elements.lyricsRaw.addEventListener("input", scheduleLiveFormat);
+    elements.lyricsStripHeaders.addEventListener("change", formatLyricsLive);
+    elements.lyricsSlideLines2.addEventListener("change", formatLyricsLive);
+    elements.lyricsSlideLines4.addEventListener("change", formatLyricsLive);
+    elements.lyricsCleanCaps.addEventListener("change", formatLyricsLive);
+    elements.lyricsAsciiFallback.addEventListener("change", formatLyricsLive);
+    elements.btnLyricsClear.addEventListener("click", clearLyricsEditor);
+    elements.btnLyricsCopy.addEventListener("click", handleCopyForEasyWorship);
+    elements.btnLyricsExport.addEventListener("click", handleExportLyricsTxt);
+    elements.btnLyricsSave.addEventListener("click", () => saveCurrentSongToVault({ silent: false }));
+
     // Tab 2 Media events
     elements.mediaQueryInput.addEventListener("input", updateMediaInputMode);
     elements.mediaPreset.addEventListener("change", updateSelectedFilenamePreview);
@@ -733,6 +1264,7 @@
     } catch (_err) {
       // Retain safe default chips if initial settings fetch fails transiently.
     }
+    await refreshVaultCount();
   }
 
   document.addEventListener("DOMContentLoaded", init);

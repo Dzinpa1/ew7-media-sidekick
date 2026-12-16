@@ -120,3 +120,105 @@ class MediaProgressEvent(BaseModel):
     filename: str | None = None
     error: str | None = None
 
+
+class VaultSongSaveRequest(BaseModel):
+    """Request body to save or update a song in /data/vault.db."""
+
+    title: str = Field(min_length=1)
+    artist: str = ""
+    language: str = "en"
+    raw_lyrics: str = Field(min_length=1)
+    source: Literal["vault", "lrclib", "web", "manual"] = "manual"
+
+    @field_validator("title", "raw_lyrics")
+    @classmethod
+    def validate_non_blank_text(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Field must not be blank.")
+        return value.strip()
+
+
+class VaultSongResponse(BaseModel):
+    """Serialized song record from /data/vault.db."""
+
+    id: int
+    title: str
+    artist: str = ""
+    language: str = "en"
+    raw_lyrics: str
+    source: str = "manual"
+    created_at: str = ""
+    updated_at: str = ""
+
+
+class LyricsSearchItem(BaseModel):
+    """Unified lyric search result across Vault, LRCLIB, and Web."""
+
+    id: int | None = None
+    title: str
+    artist: str = ""
+    language: str = "en"
+    raw_lyrics: str
+    source: Literal["vault", "lrclib", "web", "manual"]
+    snippet: str = ""
+
+
+class LyricsSearchResponse(BaseModel):
+    """Aggregated response from /api/lyrics/search."""
+
+    query: str
+    results: list[LyricsSearchItem]
+    vault_count: int = 0
+    online_count: int = 0
+    offline: bool = False
+    warning: str | None = None
+
+
+class LyricsFormatRequest(BaseModel):
+    """Projection hygiene formatting request for /api/lyrics/format."""
+
+    raw_lyrics: str = ""
+    strip_headers: bool = True
+    slide_lines: Literal[2, 4] = 2
+    clean_caps_punctuation: bool = True
+    ascii_fallback: bool = False
+
+
+class LyricsFormatResponse(BaseModel):
+    """Formatted blank-line EasyWorship slide text and slide array."""
+
+    formatted_text: str
+    slides: list[str]
+    slide_count: int
+
+
+class LyricsExportRequest(BaseModel):
+    """Request to format, auto-save to vault, and atomically export .txt."""
+
+    title: str = Field(min_length=1)
+    artist: str = ""
+    language: str = "en"
+    raw_lyrics: str = Field(min_length=1)
+    source: Literal["vault", "lrclib", "web", "manual"] = "manual"
+    strip_headers: bool = True
+    slide_lines: Literal[2, 4] = 2
+    clean_caps_punctuation: bool = True
+    ascii_fallback: bool = False
+
+    @field_validator("title", "raw_lyrics")
+    @classmethod
+    def validate_non_blank_export(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Field must not be blank.")
+        return value.strip()
+
+
+class LyricsExportResponse(BaseModel):
+    """Result returned by /api/lyrics/export."""
+
+    filename: str
+    path: str
+    slide_count: int
+    song: VaultSongResponse
+
+

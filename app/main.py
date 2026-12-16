@@ -13,8 +13,11 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.config import PROJECT_ROOT, ConfigManager
+from app.database import SongsVault
+from app.routers import lyrics as lyrics_router
 from app.routers import media as media_router
 from app.routers import settings as settings_router
+from app.services.lyrics_engine import LyricsEngine, LyricsEngineError
 from app.services.media_engine import MediaEngine, MediaEngineError
 
 logger = logging.getLogger(__name__)
@@ -41,19 +44,32 @@ def create_app(
         application.state.config_manager.cleanup_stale_temp()
         application.state.config_manager.load_settings()
         application.state.config_manager.resolve_media_dirs()
+        application.state.vault.init_db()
         yield
 
     application = FastAPI(
         title="EasyWorship 7 Media Sidekick",
-        version="1.0.0-slice1",
+        version="1.0.0-slice2",
         lifespan=lifespan,
     )
+    vault = SongsVault(manager.data_dir / "vault.db")
     application.state.config_manager = manager
+    application.state.vault = vault
     application.state.media_engine = MediaEngine(manager)
+    application.state.lyrics_engine = LyricsEngine(manager, vault)
 
     @application.exception_handler(MediaEngineError)
     async def media_engine_exception_handler(
         _request: Request, exc: MediaEngineError
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"detail": exc.message},
+        )
+
+    @application.exception_handler(LyricsEngineError)
+    async def lyrics_engine_exception_handler(
+        _request: Request, exc: LyricsEngineError
     ) -> JSONResponse:
         return JSONResponse(
             status_code=exc.status_code,
@@ -72,6 +88,7 @@ def create_app(
 
     application.include_router(settings_router.router)
     application.include_router(media_router.router)
+    application.include_router(lyrics_router.router)
     application.mount(
         "/static",
         StaticFiles(directory=str(resolved_static_dir)),
@@ -82,6 +99,11 @@ def create_app(
     def serve_index() -> FileResponse:
         index_path = resolved_static_dir / "index.html"
         return FileResponse(index_path)
+
+    @application.get("/favicon.ico", include_in_schema=False)
+    def serve_favicon() -> FileResponse:
+        favicon_path = resolved_static_dir / "favicon.svg"
+        return FileResponse(favicon_path, media_type="image/svg+xml")
 
     return application
 
