@@ -1,0 +1,507 @@
+"""WhatsApp Setlist Parser and Sequential Batch Prep Engine."""
+
+from __future__ import annotations
+
+import logging
+import re
+import threading
+import unicodedata
+import uuid
+from dataclasses import dataclass, field
+
+from app.config import ConfigManager
+from app.database import SongsVault, fold_for_search
+from app.models import (
+    LyricsExportRequest,
+    LyricsFormatRequest,
+    SetlistBatchProgressEvent,
+    SetlistItem,
+    SetlistItemResult,
+    SetlistParseResponse,
+)
+from app.services.lyrics_engine import LyricsEngine, LyricsEngineError, format_lyrics
+from app.services.media_engine import MediaEngine, MediaEngineError, validate_trim_range
+
+logger = logging.getLogger(__name__)
+
+# WhatsApp export/copy line prefixes:
+#   [12/12/2026, 8:42 PM] Worship Leader: ...
+#   12/12/26, 20:15 - Sis. Ama: ...
+WA_BRACKET_PREFIX_RE = re.compile(
+    r"^\s*\[\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4},?\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*[APap][Mm])?\]\s*[^:\n]{1,60}:\s*"
+)
+WA_DASH_PREFIX_RE = re.compile(
+    r"^\s*\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4},?\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*[APap][Mm])?\s*[-–—]\s*[^:\n]{1,60}:\s*"
+)
+ZERO_WIDTH_RE = re.compile(r"[\u200b-\u200f\ufeff\u202a-\u202e\ufe0f\u20e3]")
+URL_RE = re.compile(r"https?://[^\s<>\"']+", re.IGNORECASE)
+LEADING_LIST_MARKER_RE = re.compile(
+    r"^\s*(?:(?:\d{1,2}|[a-zA-Z])[.)\]]\s+|\d{1,2}\s*[-–—]\s+|[-*•▪▫◦‣➤►➔👉🎵🎶🎤🙏🔥✨✅▶️–—]+\s*)+"
+)
+INLINE_TIME_RANGE_RE = re.compile(
+    r"\(?\s*(\d{1,2}:\d{2}(?::\d{2})?)\s*[-–—to]+\s*(\d{1,2}:\d{2}(?::\d{2})?)\s*\)?",
+    re.IGNORECASE,
+)
+
+WA_SYSTEM_PHRASES = (
+    "<media omitted>",
+    "image omitted",
+    "video omitted",
+    "audio omitted",
+    "this message was deleted",
+    "you deleted this message",
+    "messages and calls are end-to-end encrypted",
+)
+
+SECTION_HEADERS = {
+    "praise",
+    "worship",
+    "praise & worship",
+    "praise and worship",
+    "praise songs",
+    "worship songs",
+    "announcements",
+    "announcement",
+    "offertory",
+    "offering",
+    "opening prayer",
+    "closing prayer",
+    "benediction",
+    "altar call",
+    "sermon",
+    "word",
+    "choir ministration",
+    "special ministration",
+    "special song",
+    "sunday service",
+    "sunday setlist",
+    "setlist",
+    "song list",
+    "songs",
+    "songs for sunday",
+    "order of service",
+    "rehearsal",
+    "videos",
+    "video links",
+    "links",
+    "media",
+}
+
+CHAT_FILLER_PREFIXES = (
+    "good morning",
+    "good afternoon",
+    "good evening",
+    "hello team",
+    "hi team",
+    "hello everyone",
+    "hi everyone",
+    "dear team",
+    "please prepare",
+    "pls prepare",
+    "kindly prepare",
+    "please find",
+    "here is the",
+    "here are the",
+    "see you at",
+    "god bless",
+    "thank you",
+    "thanks everyone",
+    "thanks team",
+    "shalom",
+    "happy sunday",
+    "media team",
+)
+
+
+class SetlistEngineError(Exception):
+    """Structured error raised by SetlistEngine."""
+
+    def __init__(self, message: str, status_code: int = 400) -> None:
+        super().__init__(message)
+        self.message = message
+        self.status_code = status_code
+
+
+def _strip_emojis(text: str) -> str:
+    """Remove decorative emojis/symbols while keeping Ghanaian UTF-8 letters and punctuation."""
+    cleaned_chars: list[str] = []
+    for ch in text:
+        cat = unicodedata.category(ch)
+        # Skip 'So' (Symbol, other -> emojis/pictographs) and 'Sk' (modifier symbols)
+        if cat in {"So", "Sk"}:
+            cleaned_chars.append(" ")
+        else:
+            cleaned_chars.append(ch)
+    return " ".join("".join(cleaned_chars).split())
+
+
+def _strip_whatsapp_prefix(line: str) -> str:
+    cleaned = ZERO_WIDTH_RE.sub("", line or "")
+    cleaned = WA_BRACKET_PREFIX_RE.sub("", cleaned)
+    cleaned = WA_DASH_PREFIX_RE.sub("", cleaned)
+    return cleaned.strip()
+
+
+def _clean_candidate_text(text: str) -> str:
+    cleaned = _strip_emojis(text)
+    cleaned = LEADING_LIST_MARKER_RE.sub("", cleaned).strip()
+    cleaned = re.sub(r"^[\s\-–—|:]+|[\s\-–—|]+$", "", cleaned).strip()
+    return cleaned
+
+
+def _is_noise_or_section_header(cleaned: str) -> bool:
+    if not cleaned:
+        return True
+    lower = cleaned.lower().strip()
+
+    if any(phrase in lower for phrase in WA_SYSTEM_PHRASES):
+        return True
+
+    # Standalone section header ending with ":" (unless it contains digits like a time hint 0:45)
+    if lower.endswith(":") and not re.search(r"\d:\d{2}", lower):
+        return True
+
+    normalized_label = lower.rstrip(":").strip()
+    if normalized_label in SECTION_HEADERS:
+        return True
+
+    # Conversational greetings / sign-offs (without losing short real titles like "Aseda" or "Mɛkra")
+    if any(lower.startswith(prefix) for prefix in CHAT_FILLER_PREFIXES):
+        return True
+
+    # Must contain at least 2 alphanumeric / letter characters
+    alpha_chars = [ch for ch in cleaned if ch.isalnum()]
+    if len(alpha_chars) < 2:
+        return True
+
+    return False
+
+
+def parse_whatsapp_setlist(
+    raw_text: str,
+    *,
+    vault: SongsVault,
+    config_manager: ConfigManager,
+) -> SetlistParseResponse:
+    """Parse raw WhatsApp setlist text into an editable confirmation checklist (offline-only)."""
+    if not (raw_text or "").strip():
+        raise SetlistEngineError("Please paste a WhatsApp setlist message first.", 400)
+
+    settings = config_manager.load_settings()
+    default_preset = settings.default_video_preset
+    default_loudnorm = settings.default_loudnorm
+
+    items: list[SetlistItem] = []
+    seen_urls: set[str] = set()
+    seen_songs: set[str] = set()
+    skipped_lines = 0
+    counter = 0
+
+    for raw_line in raw_text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        line = _strip_whatsapp_prefix(raw_line)
+        if not line:
+            continue
+
+        urls = URL_RE.findall(line)
+        if urls:
+            # Extract non-URL hint text on this same line
+            non_url_text = URL_RE.sub(" ", line)
+            start_hint: str | None = None
+            end_hint: str | None = None
+            time_match = INLINE_TIME_RANGE_RE.search(non_url_text)
+            if time_match:
+                cand_start, cand_end = time_match.group(1), time_match.group(2)
+                try:
+                    validate_trim_range(cand_start, cand_end)
+                    start_hint, end_hint = cand_start, cand_end
+                except MediaEngineError:
+                    pass
+                non_url_text = INLINE_TIME_RANGE_RE.sub(" ", non_url_text)
+
+            label_hint = _clean_candidate_text(non_url_text)
+            if _is_noise_or_section_header(label_hint):
+                label_hint = ""
+
+            for raw_url in urls:
+                clean_url = raw_url.rstrip(").,;!?]}>")
+                if not clean_url or clean_url in seen_urls:
+                    continue
+                seen_urls.add(clean_url)
+                counter += 1
+                items.append(
+                    SetlistItem(
+                        id=f"item-{counter}",
+                        kind="media",
+                        title=label_hint,
+                        url=clean_url,
+                        checked=True,
+                        preset=default_preset,
+                        loudnorm=default_loudnorm,
+                        start_time=start_hint,
+                        end_time=end_hint,
+                    )
+                )
+            continue
+
+        cleaned = _clean_candidate_text(line)
+        if _is_noise_or_section_header(cleaned):
+            skipped_lines += 1
+            continue
+
+        song_key = fold_for_search(cleaned)
+        if not song_key or song_key in seen_songs:
+            skipped_lines += 1
+            continue
+        seen_songs.add(song_key)
+
+        # Offline-only Local Vault check (zero network calls)
+        vault_matches = vault.search_songs(cleaned, limit=1)
+        vault_hit = vault_matches[0] if vault_matches else None
+
+        counter += 1
+        items.append(
+            SetlistItem(
+                id=f"item-{counter}",
+                kind="song",
+                title=cleaned,
+                url=None,
+                checked=True,
+                preset=default_preset,
+                loudnorm=default_loudnorm,
+                in_vault=vault_hit is not None,
+                vault_song_id=vault_hit["id"] if vault_hit else None,
+                vault_title=vault_hit["title"] if vault_hit else None,
+            )
+        )
+
+    song_count = sum(1 for item in items if item.kind == "song")
+    media_count = sum(1 for item in items if item.kind == "media")
+    return SetlistParseResponse(
+        items=items,
+        song_count=song_count,
+        media_count=media_count,
+        skipped_lines=skipped_lines,
+    )
+
+
+@dataclass
+class SetlistBatchState:
+    """Thread-safe container tracking sequential batch progress and SSE event history."""
+
+    job_id: str
+    items: list[SetlistItemResult]
+    status: str = "running"
+    completed: int = 0
+    current_item_id: str | None = None
+    done: bool = False
+    history: list[SetlistBatchProgressEvent] = field(default_factory=list)
+    condition: threading.Condition = field(default_factory=threading.Condition)
+
+    def snapshot(self) -> SetlistBatchProgressEvent:
+        return SetlistBatchProgressEvent(
+            job_id=self.job_id,
+            status="completed" if self.done else "running",
+            completed=self.completed,
+            total=len(self.items),
+            current_item_id=self.current_item_id,
+            done=self.done,
+            items=[item.model_copy(deep=True) for item in self.items],
+        )
+
+    def emit(self) -> None:
+        with self.condition:
+            self.history.append(self.snapshot())
+            self.condition.notify_all()
+
+
+class SetlistEngine:
+    """Manages WhatsApp setlist parsing and sequential failure-isolated batch execution."""
+
+    def __init__(
+        self,
+        config_manager: ConfigManager,
+        vault: SongsVault,
+        lyrics_engine: LyricsEngine,
+        media_engine: MediaEngine,
+    ) -> None:
+        self.config_manager = config_manager
+        self.vault = vault
+        self.lyrics_engine = lyrics_engine
+        self.media_engine = media_engine
+        self._batches: dict[str, SetlistBatchState] = {}
+        self._lock = threading.Lock()
+
+    def parse(self, raw_text: str) -> SetlistParseResponse:
+        return parse_whatsapp_setlist(
+            raw_text,
+            vault=self.vault,
+            config_manager=self.config_manager,
+        )
+
+    def get_batch(self, job_id: str) -> SetlistBatchState | None:
+        with self._lock:
+            return self._batches.get(job_id)
+
+    def has_active_batches(self) -> bool:
+        """Return True if any setlist prep batch is currently running."""
+        with self._lock:
+            return any(not batch.done for batch in self._batches.values())
+
+    def start_batch(self, items: list[SetlistItem]) -> SetlistBatchState:
+        """Start sequential execution of user-confirmed checklist items."""
+        confirmed = [item for item in items if item.checked]
+        if not confirmed:
+            raise SetlistEngineError("Select at least one checklist item to run.", 400)
+
+        job_id = uuid.uuid4().hex[:12]
+        result_items = [
+            SetlistItemResult(
+                id=item.id,
+                kind=item.kind,
+                title=item.title.strip() or (item.url or "Untitled Item"),
+                url=item.url,
+                preset=item.preset,
+                status="pending",
+                message="Queued",
+            )
+            for item in confirmed
+        ]
+        batch = SetlistBatchState(job_id=job_id, items=result_items)
+        batch.emit()
+
+        with self._lock:
+            self._batches[job_id] = batch
+
+        worker = threading.Thread(
+            target=self._run_batch_worker,
+            args=(batch, confirmed),
+            daemon=True,
+            name=f"setlist-batch-{job_id}",
+        )
+        worker.start()
+        return batch
+
+    def _run_batch_worker(
+        self,
+        batch: SetlistBatchState,
+        confirmed: list[SetlistItem],
+    ) -> None:
+        try:
+            for idx, item in enumerate(confirmed):
+                res_slot = batch.items[idx]
+                batch.current_item_id = item.id
+                res_slot.status = "running"
+                res_slot.message = (
+                    "Searching lyrics..."
+                    if item.kind == "song"
+                    else f"Downloading ({item.preset.upper()})..."
+                )
+                batch.emit()
+
+                try:
+                    if item.kind == "song":
+                        self._process_song_item(item, res_slot)
+                    else:
+                        self._process_media_item(batch.job_id, idx, item, res_slot)
+                except (MediaEngineError, LyricsEngineError) as exc:
+                    res_slot.status = "error"
+                    res_slot.error = exc.message
+                    res_slot.message = exc.message
+                except Exception as exc:  # pragma: no cover - defensive isolation
+                    logger.exception("Setlist item %s failed unexpectedly: %s", item.id, exc)
+                    res_slot.status = "error"
+                    res_slot.error = str(exc)
+                    res_slot.message = f"Failed: {exc}"
+                finally:
+                    batch.completed += 1
+                    batch.emit()
+        finally:
+            batch.current_item_id = None
+            batch.status = "completed"
+            batch.done = True
+            batch.emit()
+
+    def _process_song_item(self, item: SetlistItem, res_slot: SetlistItemResult) -> None:
+        query = (item.title or "").strip()
+        if not query:
+            res_slot.status = "needs_review"
+            res_slot.message = "Missing song title."
+            return
+
+        search_res = self.lyrics_engine.search_lyrics(query)
+        if not search_res.results:
+            res_slot.status = "needs_review"
+            res_slot.message = (
+                "No lyrics found (offline)."
+                if search_res.offline
+                else "No lyrics found — try Grab Lyric Video."
+            )
+            return
+
+        top = search_res.results[0]
+        settings = self.config_manager.load_settings()
+
+        # Clean batch vault writes: skip redundant SQLite upsert for unchanged vault hits
+        is_existing_vault_hit = top.source == "vault" and top.id is not None
+        existing_row = self.vault.get_song(top.id) if is_existing_vault_hit and top.id is not None else None
+        should_save = existing_row is None
+
+        export_req = LyricsExportRequest(
+            title=top.title,
+            artist=top.artist,
+            language=top.language,
+            raw_lyrics=top.raw_lyrics,
+            source=top.source,
+            strip_headers=True,
+            slide_lines=settings.default_slide_lines,
+            clean_caps_punctuation=True,
+            ascii_fallback=settings.default_ascii_fallback,
+        )
+        export_res = self.lyrics_engine.export_lyrics_txt(
+            export_req,
+            save_to_vault=should_save,
+            existing_song=existing_row,
+        )
+        formatted = format_lyrics(
+            LyricsFormatRequest(
+                raw_lyrics=top.raw_lyrics,
+                strip_headers=True,
+                slide_lines=settings.default_slide_lines,
+                clean_caps_punctuation=True,
+                ascii_fallback=settings.default_ascii_fallback,
+            )
+        )
+
+        res_slot.status = "done"
+        res_slot.source = top.source
+        res_slot.filename = export_res.filename
+        res_slot.slide_count = export_res.slide_count
+        res_slot.formatted_text = formatted.formatted_text
+        res_slot.song = export_res.song
+        res_slot.message = f"Ready ({top.source.upper()}) • Exported {export_res.filename}"
+
+    def _process_media_item(
+        self,
+        batch_job_id: str,
+        idx: int,
+        item: SetlistItem,
+        res_slot: SetlistItemResult,
+    ) -> None:
+        url = (item.url or "").strip()
+        if not url:
+            raise MediaEngineError("Media item is missing a URL.", 422)
+
+        start_sec, end_sec = validate_trim_range(item.start_time, item.end_time)
+        final_path = self.media_engine.execute_download_sync(
+            url=url,
+            preset=item.preset,
+            start_sec=start_sec,
+            end_sec=end_sec,
+            loudnorm=item.loudnorm,
+            title_override=item.title.strip() or None,
+            job_id=f"sl-{batch_job_id[:8]}-{idx}",
+        )
+        folder_label = "EW7 Audio" if item.preset == "mp3" else "EW7 Videos"
+        res_slot.status = "done"
+        res_slot.filename = final_path.name
+        res_slot.message = f"Saved to {folder_label}: {final_path.name}"

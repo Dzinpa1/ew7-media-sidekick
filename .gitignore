@@ -13,6 +13,7 @@ temp/
 dev_ew7/
 data/config.json
 data/vault.db
+data/vault.db-*
 data/exports/
 *.log
 

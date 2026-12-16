@@ -173,6 +173,16 @@ def test_ui_shell_serves_locally_with_zero_external_cdns(tmp_path: Path) -> None
     assert "Grab Lyric Video Instead" in html
     assert 'execCommand("copy")' in js
 
+    # Tab 3 Setlist Prep controls and Settings yt-dlp Engine Updater
+    assert 'id="setlist-raw"' in html
+    assert 'id="btn-setlist-parse"' in html
+    assert 'id="setlist-checklist-card"' in html
+    assert 'id="btn-setlist-run"' in html
+    assert 'id="btn-update-ytdlp"' in html
+    assert "/api/setlist/parse" in js
+    assert "/api/setlist/run" in js
+    assert "/api/settings/update-ytdlp" in js
+
     # Tab visibility [hidden] safeguard and Light/Dark theme rules
     assert "[hidden]" in css
     assert "display: none !important;" in css

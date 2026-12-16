@@ -16,9 +16,11 @@ from app.config import PROJECT_ROOT, ConfigManager
 from app.database import SongsVault
 from app.routers import lyrics as lyrics_router
 from app.routers import media as media_router
+from app.routers import setlist as setlist_router
 from app.routers import settings as settings_router
 from app.services.lyrics_engine import LyricsEngine, LyricsEngineError
 from app.services.media_engine import MediaEngine, MediaEngineError
+from app.services.setlist_engine import SetlistEngine, SetlistEngineError
 
 logger = logging.getLogger(__name__)
 
@@ -49,14 +51,19 @@ def create_app(
 
     application = FastAPI(
         title="EasyWorship 7 Media Sidekick",
-        version="1.0.0-slice2",
+        version="1.0.0-slice3",
         lifespan=lifespan,
     )
     vault = SongsVault(manager.data_dir / "vault.db")
+    media_engine = MediaEngine(manager)
+    lyrics_engine = LyricsEngine(manager, vault)
+    setlist_engine = SetlistEngine(manager, vault, lyrics_engine, media_engine)
+
     application.state.config_manager = manager
     application.state.vault = vault
-    application.state.media_engine = MediaEngine(manager)
-    application.state.lyrics_engine = LyricsEngine(manager, vault)
+    application.state.media_engine = media_engine
+    application.state.lyrics_engine = lyrics_engine
+    application.state.setlist_engine = setlist_engine
 
     @application.exception_handler(MediaEngineError)
     async def media_engine_exception_handler(
@@ -76,6 +83,15 @@ def create_app(
             content={"detail": exc.message},
         )
 
+    @application.exception_handler(SetlistEngineError)
+    async def setlist_engine_exception_handler(
+        _request: Request, exc: SetlistEngineError
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"detail": exc.message},
+        )
+
     @application.exception_handler(Exception)
     async def unhandled_exception_handler(
         _request: Request, exc: Exception
@@ -89,6 +105,7 @@ def create_app(
     application.include_router(settings_router.router)
     application.include_router(media_router.router)
     application.include_router(lyrics_router.router)
+    application.include_router(setlist_router.router)
     application.mount(
         "/static",
         StaticFiles(directory=str(resolved_static_dir)),

@@ -48,7 +48,28 @@
     inputLoudnorm: document.getElementById("input-loudnorm"),
     inputAsciiFallback: document.getElementById("input-ascii-fallback"),
     inputLanBind: document.getElementById("input-lan-bind"),
+    settingsYtDlpVersion: document.getElementById("settings-ytdlp-version"),
+    btnUpdateYtDlp: document.getElementById("btn-update-ytdlp"),
+    btnUpdateYtDlpLabel: document.getElementById("btn-update-ytdlp-label"),
+    ytDlpUpdateSpinner: document.getElementById("ytdlp-update-spinner"),
+    ytDlpUpdateFeedback: document.getElementById("ytdlp-update-feedback"),
     toast: document.getElementById("toast"),
+    // Tab 3: WhatsApp Setlist Prep
+    setlistRaw: document.getElementById("setlist-raw"),
+    btnSetlistParse: document.getElementById("btn-setlist-parse"),
+    btnSetlistClear: document.getElementById("btn-setlist-clear"),
+    setlistError: document.getElementById("setlist-error"),
+    setlistChecklistCard: document.getElementById("setlist-checklist-card"),
+    setlistSummary: document.getElementById("setlist-summary"),
+    btnSetlistSelectAll: document.getElementById("btn-setlist-select-all"),
+    btnSetlistDeselectAll: document.getElementById("btn-setlist-deselect-all"),
+    btnSetlistAddRow: document.getElementById("btn-setlist-add-row"),
+    setlistChecklistRows: document.getElementById("setlist-checklist-rows"),
+    setlistBatchProgress: document.getElementById("setlist-batch-progress"),
+    setlistBatchStatus: document.getElementById("setlist-batch-status"),
+    setlistBatchCounts: document.getElementById("setlist-batch-counts"),
+    setlistProgressFill: document.getElementById("setlist-progress-fill"),
+    btnSetlistRun: document.getElementById("btn-setlist-run"),
     // Tab 1: Smart Lyrics Rescue
     lyricsSearchForm: document.getElementById("lyrics-search-form"),
     lyricsQueryInput: document.getElementById("lyrics-query-input"),
@@ -124,6 +145,13 @@
   let lastFormattedText = "";
   let lastSearchedLyricQuery = "";
   let formatDebounceTimer = null;
+
+  // Tab 3 Setlist state
+  let setlistItems = [];
+  let setlistResultMap = {};
+  let activeSetlistSource = null;
+  let setlistRunning = false;
+  let customRowCounter = 1;
 
   function showToast(message, variant = "ok") {
     elements.toast.textContent = message;
@@ -219,12 +247,24 @@
       );
     }
 
+    const ytDlpLabel = health.yt_dlp_ok
+      ? health.yt_dlp_version
+        ? `yt-dlp ${health.yt_dlp_version}`
+        : "yt-dlp"
+      : "yt-dlp Missing";
     setBadge(
       elements.badgeYtDlp,
       health.yt_dlp_ok ? "ok" : "err",
-      health.yt_dlp_ok ? "yt-dlp" : "yt-dlp Missing",
-      health.yt_dlp_ok ? "./bin/yt-dlp.exe detected" : "Place yt-dlp.exe inside /bin"
+      ytDlpLabel,
+      health.yt_dlp_ok
+        ? `./bin/yt-dlp.exe detected${health.yt_dlp_version ? ` (${health.yt_dlp_version})` : ""}`
+        : "Place yt-dlp.exe inside /bin"
     );
+    if (elements.settingsYtDlpVersion) {
+      elements.settingsYtDlpVersion.textContent = health.yt_dlp_ok
+        ? health.yt_dlp_version || "Detected"
+        : "Missing";
+    }
     setBadge(
       elements.badgeFfmpeg,
       health.ffmpeg_ok ? "ok" : "err",
@@ -332,9 +372,15 @@
 
   async function openSettingsModal() {
     setFormFeedback("", "");
+    setYtDlpUpdateFeedback("", "");
     elements.settingsModal.classList.remove("hidden");
     try {
       await loadSettings();
+      if (latestHealth && elements.settingsYtDlpVersion) {
+        elements.settingsYtDlpVersion.textContent = latestHealth.yt_dlp_ok
+          ? latestHealth.yt_dlp_version || "Detected"
+          : "Missing";
+      }
       elements.inputEw7Videos.focus();
     } catch (_err) {
       setFormFeedback("Could not load settings from /api/settings.", "error");
@@ -344,6 +390,51 @@
   function closeSettingsModal() {
     elements.settingsModal.classList.add("hidden");
     setFormFeedback("", "");
+    setYtDlpUpdateFeedback("", "");
+  }
+
+  function setYtDlpUpdateFeedback(message, type) {
+    if (!message) {
+      elements.ytDlpUpdateFeedback.classList.add("hidden");
+      elements.ytDlpUpdateFeedback.textContent = "";
+      return;
+    }
+    elements.ytDlpUpdateFeedback.textContent = message;
+    elements.ytDlpUpdateFeedback.className = `form-feedback ${type}`;
+  }
+
+  async function handleUpdateYtDlp() {
+    setYtDlpUpdateFeedback("", "");
+    elements.btnUpdateYtDlp.disabled = true;
+    elements.ytDlpUpdateSpinner.classList.remove("hidden");
+    elements.btnUpdateYtDlpLabel.textContent = "Updating...";
+
+    try {
+      const resp = await fetch("/api/settings/update-ytdlp", { method: "POST" });
+      const body = await resp.json();
+      if (!resp.ok) {
+        setYtDlpUpdateFeedback(body.detail || "Unable to update yt-dlp right now.", "error");
+        return;
+      }
+
+      const variant =
+        body.status === "updated" || body.status === "up_to_date"
+          ? "success"
+          : body.status === "offline"
+          ? "warning"
+          : "error";
+      setYtDlpUpdateFeedback(body.message || "Update completed.", variant);
+      await refreshHealth();
+      if (body.status === "updated" || body.status === "up_to_date") {
+        showToast(body.message, "ok");
+      }
+    } catch (_err) {
+      setYtDlpUpdateFeedback("Could not reach /api/settings/update-ytdlp.", "error");
+    } finally {
+      elements.btnUpdateYtDlp.disabled = false;
+      elements.ytDlpUpdateSpinner.classList.add("hidden");
+      elements.btnUpdateYtDlpLabel.textContent = "Update yt-dlp Engine";
+    }
   }
 
   async function handleSaveSettings(event) {
@@ -1200,6 +1291,428 @@
     }
   }
 
+  // --- Tab 3: WhatsApp Setlist Prep ---
+
+  function closeSetlistStream() {
+    if (activeSetlistSource) {
+      activeSetlistSource.close();
+      activeSetlistSource = null;
+    }
+  }
+
+  function setSetlistError(message) {
+    if (!message) {
+      elements.setlistError.classList.add("hidden");
+      elements.setlistError.textContent = "";
+      return;
+    }
+    elements.setlistError.textContent = message;
+    elements.setlistError.className = "form-feedback error";
+  }
+
+  function updateSetlistSummary() {
+    const total = setlistItems.length;
+    const checked = setlistItems.filter((i) => i.checked).length;
+    const songs = setlistItems.filter((i) => i.kind === "song").length;
+    const media = setlistItems.filter((i) => i.kind === "media").length;
+    elements.setlistSummary.textContent = `${checked} of ${total} selected \u2022 ${songs} song${
+      songs === 1 ? "" : "s"
+    }, ${media} media link${media === 1 ? "" : "s"}`;
+    elements.btnSetlistRun.disabled = setlistRunning || checked === 0;
+  }
+
+  function getSetlistStatusBadge(res) {
+    if (!res) return null;
+    if (res.status === "pending") return { cls: "badge-pending", label: "Queued" };
+    if (res.status === "running") return { cls: "badge-pending", label: "Running..." };
+    if (res.status === "done") return { cls: "badge-ok", label: "Ready" };
+    if (res.status === "needs_review") return { cls: "badge-dev", label: "Needs Review" };
+    return { cls: "badge-err", label: "Failed" };
+  }
+
+  function renderSetlistChecklist() {
+    elements.setlistChecklistRows.innerHTML = "";
+
+    if (!setlistItems.length) {
+      elements.setlistChecklistCard.classList.add("hidden");
+      return;
+    }
+
+    elements.setlistChecklistCard.classList.remove("hidden");
+
+    setlistItems.forEach((item, index) => {
+      const res = setlistResultMap[item.id];
+      const row = document.createElement("div");
+      row.className = "setlist-row";
+      if (!item.checked) row.classList.add("is-unchecked");
+      if (res && res.status) row.classList.add(`status-${res.status}`);
+
+      const main = document.createElement("div");
+      main.className = "setlist-row-main";
+
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.className = "setlist-check";
+      checkbox.checked = Boolean(item.checked);
+      checkbox.disabled = setlistRunning;
+      checkbox.setAttribute("aria-label", `Select item ${index + 1}`);
+      checkbox.addEventListener("change", () => {
+        item.checked = checkbox.checked;
+        row.classList.toggle("is-unchecked", !item.checked);
+        updateSetlistSummary();
+      });
+
+      const modeSelect = document.createElement("select");
+      modeSelect.className = "input";
+      modeSelect.disabled = setlistRunning;
+      [
+        { value: "song", label: "Song (Lyrics)" },
+        { value: "720p", label: "Video 720p (MP4)" },
+        { value: "1080p", label: "Video 1080p (MP4)" },
+        { value: "mp3", label: "Audio Only (MP3)" },
+      ].forEach((opt) => {
+        const option = document.createElement("option");
+        option.value = opt.value;
+        option.textContent = opt.label;
+        modeSelect.appendChild(option);
+      });
+      modeSelect.value = item.kind === "song" ? "song" : item.preset || "720p";
+      modeSelect.addEventListener("change", () => {
+        if (modeSelect.value === "song") {
+          item.kind = "song";
+        } else {
+          item.kind = "media";
+          item.preset = modeSelect.value;
+        }
+        renderSetlistChecklist();
+      });
+
+      const titleInput = document.createElement("input");
+      titleInput.type = "text";
+      titleInput.className = "input";
+      titleInput.value = item.title || "";
+      titleInput.disabled = setlistRunning;
+      titleInput.placeholder =
+        item.kind === "song" ? "Song title or chorus line..." : "Optional title override...";
+      titleInput.addEventListener("input", () => {
+        item.title = titleInput.value;
+      });
+
+      const removeBtn = document.createElement("button");
+      removeBtn.type = "button";
+      removeBtn.className = "btn btn-ghost btn-sm";
+      removeBtn.textContent = "\u00D7";
+      removeBtn.title = "Remove item";
+      removeBtn.disabled = setlistRunning;
+      removeBtn.addEventListener("click", () => {
+        setlistItems.splice(index, 1);
+        delete setlistResultMap[item.id];
+        renderSetlistChecklist();
+      });
+
+      main.appendChild(checkbox);
+      main.appendChild(modeSelect);
+      main.appendChild(titleInput);
+      main.appendChild(removeBtn);
+      row.appendChild(main);
+
+      if (item.kind === "media") {
+        const mediaOpts = document.createElement("div");
+        mediaOpts.className = "setlist-row-media-opts";
+
+        const urlInput = document.createElement("input");
+        urlInput.type = "text";
+        urlInput.className = "input";
+        urlInput.value = item.url || "";
+        urlInput.disabled = setlistRunning;
+        urlInput.placeholder = "Paste direct video/audio URL...";
+        urlInput.addEventListener("input", () => {
+          item.url = urlInput.value.trim();
+        });
+
+        const startInput = document.createElement("input");
+        startInput.type = "text";
+        startInput.className = "input";
+        startInput.value = item.start_time || "";
+        startInput.disabled = setlistRunning;
+        startInput.placeholder = "Start MM:SS";
+        startInput.addEventListener("input", () => {
+          item.start_time = startInput.value.trim() || null;
+        });
+
+        const endInput = document.createElement("input");
+        endInput.type = "text";
+        endInput.className = "input";
+        endInput.value = item.end_time || "";
+        endInput.disabled = setlistRunning;
+        endInput.placeholder = "End MM:SS";
+        endInput.addEventListener("input", () => {
+          item.end_time = endInput.value.trim() || null;
+        });
+
+        const loudLabel = document.createElement("label");
+        loudLabel.className = "hygiene-toggle";
+        const loudCheck = document.createElement("input");
+        loudCheck.type = "checkbox";
+        loudCheck.checked = item.loudnorm !== false;
+        loudCheck.disabled = setlistRunning;
+        loudCheck.addEventListener("change", () => {
+          item.loudnorm = loudCheck.checked;
+        });
+        const loudText = document.createElement("span");
+        loudText.textContent = "Level Audio";
+        loudLabel.appendChild(loudCheck);
+        loudLabel.appendChild(loudText);
+
+        mediaOpts.appendChild(urlInput);
+        mediaOpts.appendChild(startInput);
+        mediaOpts.appendChild(endInput);
+        mediaOpts.appendChild(loudLabel);
+        row.appendChild(mediaOpts);
+      }
+
+      const footer = document.createElement("div");
+      footer.className = "setlist-row-footer";
+
+      const badgesWrap = document.createElement("div");
+      badgesWrap.className = "setlist-row-badges";
+
+      if (item.kind === "song") {
+        const vaultTag = document.createElement("span");
+        vaultTag.className = `source-tag ${item.in_vault ? "source-vault" : "source-lrclib"}`;
+        vaultTag.textContent = item.in_vault ? "In Local Vault" : "Will Fetch Online";
+        badgesWrap.appendChild(vaultTag);
+      } else {
+        const folderTag = document.createElement("span");
+        folderTag.className = "source-tag source-web";
+        folderTag.textContent = item.preset === "mp3" ? "Target: EW7 Audio" : "Target: EW7 Videos";
+        badgesWrap.appendChild(folderTag);
+      }
+
+      const statusBadge = getSetlistStatusBadge(res);
+      if (statusBadge) {
+        const sb = document.createElement("span");
+        sb.className = `badge ${statusBadge.cls}`;
+        sb.innerHTML = `<span class="dot"></span>${statusBadge.label}`;
+        badgesWrap.appendChild(sb);
+      }
+
+      if (res && res.message) {
+        const msgSpan = document.createElement("span");
+        msgSpan.className = "setlist-row-msg";
+        msgSpan.textContent = res.message;
+        badgesWrap.appendChild(msgSpan);
+      }
+
+      const actionsWrap = document.createElement("div");
+      actionsWrap.className = "setlist-row-actions";
+
+      if (res && item.kind === "song" && res.status === "done" && res.song) {
+        const btnOpen = document.createElement("button");
+        btnOpen.type = "button";
+        btnOpen.className = "btn btn-secondary btn-sm";
+        btnOpen.textContent = "Open in Lyrics Editor";
+        btnOpen.addEventListener("click", () => {
+          switchTab("lyrics");
+          loadLyricIntoEditor(res.song);
+        });
+
+        const btnCopy = document.createElement("button");
+        btnCopy.type = "button";
+        btnCopy.className = "btn btn-primary btn-sm";
+        btnCopy.textContent = "Copy for EasyWorship";
+        btnCopy.addEventListener("click", async () => {
+          const ok = await copyTextToClipboard(res.formatted_text || res.song.raw_lyrics || "");
+          if (ok) {
+            showToast("Copied! Paste into EasyWorship with Ctrl+V", "ok");
+          } else {
+            showToast("Clipboard blocked by browser.", "err");
+          }
+        });
+
+        actionsWrap.appendChild(btnOpen);
+        actionsWrap.appendChild(btnCopy);
+      } else if (res && item.kind === "song" && res.status === "needs_review") {
+        const btnBridge = document.createElement("button");
+        btnBridge.type = "button";
+        btnBridge.className = "btn btn-warning btn-sm";
+        btnBridge.textContent = "Grab Lyric Video";
+        btnBridge.addEventListener("click", () => {
+          const q = (item.title || "").trim();
+          if (!q) return;
+          switchTab("media");
+          elements.mediaQueryInput.value = `${q} lyric video`;
+          updateMediaInputMode();
+          lookupMediaQuery();
+        });
+        actionsWrap.appendChild(btnBridge);
+      }
+
+      footer.appendChild(badgesWrap);
+      footer.appendChild(actionsWrap);
+      row.appendChild(footer);
+      elements.setlistChecklistRows.appendChild(row);
+    });
+
+    updateSetlistSummary();
+  }
+
+  async function handleParseSetlist() {
+    setSetlistError("");
+    const rawText = elements.setlistRaw.value.trim();
+    if (!rawText) {
+      setSetlistError("Paste a WhatsApp setlist message before parsing.");
+      return;
+    }
+
+    elements.btnSetlistParse.disabled = true;
+    elements.btnSetlistParse.textContent = "Parsing...";
+    try {
+      const resp = await fetch("/api/setlist/parse", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ raw_text: rawText }),
+      });
+      const body = await resp.json();
+      if (!resp.ok) {
+        setSetlistError(body.detail || "Could not parse setlist.");
+        return;
+      }
+
+      setlistItems = body.items || [];
+      setlistResultMap = {};
+      elements.setlistBatchProgress.classList.add("hidden");
+      if (!setlistItems.length) {
+        renderSetlistChecklist();
+        setSetlistError("No song titles or media URLs were found in that message.");
+        return;
+      }
+      renderSetlistChecklist();
+      showToast(`Parsed ${setlistItems.length} checklist item${setlistItems.length === 1 ? "" : "s"}.`, "ok");
+    } catch (_err) {
+      setSetlistError("Could not reach /api/setlist/parse.");
+    } finally {
+      elements.btnSetlistParse.disabled = false;
+      elements.btnSetlistParse.textContent = "Parse Setlist";
+    }
+  }
+
+  function handleClearSetlist() {
+    closeSetlistStream();
+    setlistRunning = false;
+    elements.setlistRaw.value = "";
+    setlistItems = [];
+    setlistResultMap = {};
+    setSetlistError("");
+    elements.setlistBatchProgress.classList.add("hidden");
+    renderSetlistChecklist();
+  }
+
+  function handleAddSetlistRow() {
+    const id = `custom-${customRowCounter++}`;
+    setlistItems.push({
+      id,
+      kind: "song",
+      title: "",
+      url: null,
+      checked: true,
+      preset: elements.mediaPreset.value || "720p",
+      loudnorm: elements.mediaLoudnorm.checked,
+      start_time: null,
+      end_time: null,
+      in_vault: false,
+    });
+    renderSetlistChecklist();
+  }
+
+  function updateBatchProgressUi(evt) {
+    const total = Math.max(1, Number(evt.total || 1));
+    const completed = Number(evt.completed || 0);
+    const pct = Math.round((completed / total) * 100);
+
+    elements.setlistBatchProgress.classList.remove("hidden");
+    elements.setlistBatchCounts.textContent = `${completed} / ${total}`;
+    elements.setlistProgressFill.style.width = `${pct}%`;
+    elements.setlistBatchStatus.textContent = evt.done
+      ? `Prep batch complete (${completed}/${total})`
+      : `Processing item ${Math.min(completed + 1, total)} of ${total}...`;
+
+    (evt.items || []).forEach((itemRes) => {
+      setlistResultMap[itemRes.id] = itemRes;
+      if (itemRes.kind === "song" && itemRes.status === "done") {
+        const match = setlistItems.find((row) => row.id === itemRes.id);
+        if (match) match.in_vault = true;
+      }
+    });
+
+    if (evt.done) {
+      setlistRunning = false;
+      closeSetlistStream();
+      refreshVaultCount();
+      showToast("Setlist prep batch finished.", "ok");
+    }
+    renderSetlistChecklist();
+  }
+
+  async function handleRunSetlistBatch() {
+    setSetlistError("");
+    const confirmed = setlistItems.filter((item) => item.checked);
+    if (!confirmed.length) {
+      setSetlistError("Select at least one checklist item to run.");
+      return;
+    }
+
+    closeSetlistStream();
+    setlistRunning = true;
+    setlistResultMap = {};
+    renderSetlistChecklist();
+
+    try {
+      const resp = await fetch("/api/setlist/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ items: setlistItems }),
+      });
+      const body = await resp.json();
+      if (!resp.ok) {
+        setlistRunning = false;
+        setSetlistError(body.detail || "Could not start setlist batch.");
+        renderSetlistChecklist();
+        return;
+      }
+
+      elements.setlistBatchProgress.classList.remove("hidden");
+      elements.setlistBatchStatus.textContent = `Starting prep batch (${body.total} items)...`;
+      elements.setlistBatchCounts.textContent = `0 / ${body.total}`;
+      elements.setlistProgressFill.style.width = "0%";
+
+      const source = new EventSource(`/api/setlist/progress/${encodeURIComponent(body.job_id)}`);
+      activeSetlistSource = source;
+
+      source.onmessage = (messageEvent) => {
+        try {
+          const evt = JSON.parse(messageEvent.data);
+          updateBatchProgressUi(evt);
+        } catch (_err) {
+          // Ignore malformed chunk.
+        }
+      };
+
+      source.onerror = () => {
+        if (activeSetlistSource) {
+          closeSetlistStream();
+          setlistRunning = false;
+          elements.setlistBatchStatus.textContent = "Disconnected from batch progress stream.";
+          renderSetlistChecklist();
+        }
+      };
+    } catch (_err) {
+      setlistRunning = false;
+      setSetlistError("Could not reach /api/setlist/run.");
+      renderSetlistChecklist();
+    }
+  }
+
   // --- Event Binding & Init ---
 
   function bindEvents() {
@@ -1218,6 +1731,25 @@
     elements.btnCloseSettings.addEventListener("click", closeSettingsModal);
     elements.btnCancelSettings.addEventListener("click", closeSettingsModal);
     elements.settingsForm.addEventListener("submit", handleSaveSettings);
+    elements.btnUpdateYtDlp.addEventListener("click", handleUpdateYtDlp);
+
+    // Tab 3 Setlist events
+    elements.btnSetlistParse.addEventListener("click", handleParseSetlist);
+    elements.btnSetlistClear.addEventListener("click", handleClearSetlist);
+    elements.btnSetlistSelectAll.addEventListener("click", () => {
+      setlistItems.forEach((i) => {
+        i.checked = true;
+      });
+      renderSetlistChecklist();
+    });
+    elements.btnSetlistDeselectAll.addEventListener("click", () => {
+      setlistItems.forEach((i) => {
+        i.checked = false;
+      });
+      renderSetlistChecklist();
+    });
+    elements.btnSetlistAddRow.addEventListener("click", handleAddSetlistRow);
+    elements.btnSetlistRun.addEventListener("click", handleRunSetlistBatch);
 
     elements.settingsModal.addEventListener("click", (event) => {
       if (event.target === elements.settingsModal) {

@@ -1,6 +1,6 @@
 # EasyWorship 7 Media Sidekick — Build Progress & Quality-Gate Log
 
-**Current Phase:** Slice 2 Verified → Awaiting Architect Approval for Slice 3
+**Current Phase:** Slice 3 Verified (V1.0 Feature-Complete) → Awaiting Architect Approval for Slice 4
 
 **Last Updated:** 2026-12-16
 
@@ -56,13 +56,15 @@
 
   * \[x\] Wired `/api/lyrics/*` endpoints (`app/routers/lyrics.py`) and full Tab 1 UI (split-pane live editor, source badges, `Copy for EasyWorship` with LAN `execCommand` fallback + auto-save to vault, `Export .txt`, `Browse Vault`, and **"Grab Lyric Video Instead"** emergency bridge to Tab 2).
 
-* \[ \] **Slice 3: WhatsApp Setlist Prep & 1-Click Engine Updater**
+* \[x\] **Slice 3: WhatsApp Setlist Prep & 1-Click Engine Updater**
 
-  * Build `/api/setlist/parse` to extract song titles and video links from raw WhatsApp messages.
+  * \[x\] Built WhatsApp setlist parser (`app/services/setlist_engine.py`, `POST /api/setlist/parse`) stripping chat headers/bullets/section headers while preserving Ghanaian UTF-8 (`ɛ`, `ɔ`, `ŋ`), short titles, inline time hints, and offline Local Vault status (`In Local Vault` vs. `Will Fetch Online`).
 
-  * Wire Tab 3 confirmation checklist and batch execution queue.
+  * \[x\] Built sequential failure-isolated batch runner (`POST /api/setlist/run` + SSE `GET /api/setlist/progress/{job_id}`) with clean batch vault writes (no redundant upserts for unchanged vault hits), preset-to-folder routing (`720p`/`1080p` → Videos, `mp3` → Audio), and guaranteed `/temp` cleanup.
 
-  * Add 1-click `yt-dlp.exe -U` updater endpoint and Settings button.
+  * \[x\] Wired Tab 3 confirmation checklist, per-item progress badges, 1-click `Open in Lyrics Editor`, `Copy for EasyWorship`, and missed-song `Grab Lyric Video` bridge to Tab 2.
+
+  * \[x\] Added 1-click `POST /api/settings/update-ytdlp` (`./bin/yt-dlp.exe -U` off the event loop, HTTP 409 guard during active downloads/batches/updates, partial artifact cleanup on failure, cached `yt_dlp_version` refresh in `/api/health` header badge) and Settings modal updater UI.
 
 * \[ \] **Slice 4 (V1.1): IPHC Order-of-Service Slide Generator Migration**
 
@@ -264,4 +266,83 @@ tests/test_media_engine.py::test_pipeline_success_moves_atomically_and_cleans_te
 tests/test_media_engine.py::test_pipeline_failure_cleans_temp_and_leaves_ew7_clean PASSED [100%]
 
 ======================== 51 passed, 1 warning in 4.38s ========================
+```
+
+### Slice 3 — Verified (2026-12-16)
+* **Live Chrome E2E Check (`http://127.0.0.1:8000`):** Hard reload produced **0 console errors**, **0 external CDN requests**, and `yt-dlp 2026.12.12` header badge. Verified messy WhatsApp parsing (`Mɛkra Nyi Awurade Ayɛ` `In Local Vault` + `zzzxxyyynonexistent888` `Will Fetch Online`), sequential batch execution with failure isolation (`Ready` + `Needs Review` + collision-safe `Mɛkra Nyi Awurade Ayɛ (2).txt`), 1-click `Open in Lyrics Editor` handoff to Tab 1, and live `POST /api/settings/update-ytdlp` (`yt-dlp is already up to date (2026.12.12).`) with automatic header badge refresh.
+* **Offline & Hygiene Audit:** Zero external CSS/JS CDN links in `/static/*`; `.\bin\deno.exe check static\app.js` passed (`OK`); `./temp/` empty (`0` items); `reference_v1_1/` untouched.
+* **Exact `pytest` Output (`.venv\Scripts\pytest.exe -v`):**
+```text
+============================= test session starts =============================
+platform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0 -- C:\Projects\EW7-Sidekick\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Projects\EW7-Sidekick
+configfile: pytest.ini
+testpaths: tests
+plugins: anyio-4.16.0
+collecting ... collected 61 items
+
+tests/test_api_health_settings.py::test_health_endpoint_in_dev_mode_with_binaries PASSED [  1%]
+tests/test_api_health_settings.py::test_health_endpoint_reports_missing_binaries PASSED [  3%]
+tests/test_api_health_settings.py::test_settings_get_and_post_persists_and_toggles_dev_mode PASSED [  4%]
+tests/test_api_health_settings.py::test_settings_post_invalid_payload_returns_422_json PASSED [  6%]
+tests/test_api_health_settings.py::test_get_bind_host_respects_lan_bind_setting PASSED [  8%]
+tests/test_api_health_settings.py::test_ui_shell_serves_locally_with_zero_external_cdns PASSED [  9%]
+tests/test_api_health_settings.py::test_no_hardcoded_personal_user_paths_in_app_or_static PASSED [ 11%]
+tests/test_api_lyrics.py::test_vault_list_and_upsert_endpoints PASSED    [ 13%]
+tests/test_api_lyrics.py::test_lyrics_format_endpoint PASSED             [ 14%]
+tests/test_api_lyrics.py::test_lyrics_search_endpoint_offline_fallback_and_empty_query PASSED [ 16%]
+tests/test_api_lyrics.py::test_lyrics_export_endpoint_writes_txt_and_autosaves_vault PASSED [ 18%]
+tests/test_api_media.py::test_media_search_returns_top_results_with_thumbnail_fallback PASSED [ 19%]
+tests/test_api_media.py::test_media_search_empty_query_and_missing_binaries PASSED [ 21%]
+tests/test_api_media.py::test_media_inspect_valid_and_invalid_urls PASSED [ 22%]
+tests/test_api_media.py::test_media_download_and_sse_progress_stream_success PASSED [ 24%]
+tests/test_api_media.py::test_media_download_validation_and_unknown_job_404 PASSED [ 26%]
+tests/test_api_setlist.py::test_setlist_parse_endpoint_and_validation PASSED [ 27%]
+tests/test_api_setlist.py::test_setlist_run_and_sse_progress_stream PASSED [ 29%]
+tests/test_config.py::test_load_settings_creates_default_config PASSED   [ 31%]
+tests/test_config.py::test_save_and_reload_settings_persists PASSED      [ 32%]
+tests/test_config.py::test_dev_mode_fallback_creates_data_dev_ew7_folders PASSED [ 34%]
+tests/test_config.py::test_real_ew7_folders_disable_dev_mode PASSED      [ 36%]
+tests/test_config.py::test_partial_missing_folder_triggers_dev_mode_for_missing_only PASSED [ 37%]
+tests/test_config.py::test_corrupt_config_recovers_safely PASSED         [ 39%]
+tests/test_config.py::test_check_binaries_detects_yt_dlp_ffmpeg_and_deno PASSED [ 40%]
+tests/test_config.py::test_unwritable_resolved_folder_reports_folder_error PASSED [ 42%]
+tests/test_config.py::test_cleanup_stale_temp_removes_old_and_keeps_recent PASSED [ 44%]
+tests/test_config.py::test_app_settings_rejects_invalid_values PASSED    [ 45%]
+tests/test_database.py::test_vault_initializes_schema_and_indexes PASSED [ 47%]
+tests/test_database.py::test_vault_upsert_deduplicates_normalized_title_and_artist PASSED [ 49%]
+tests/test_database.py::test_vault_diacritic_and_typo_tolerant_search PASSED [ 50%]
+tests/test_database.py::test_vault_chorus_line_search_ranks_title_above_body PASSED [ 52%]
+tests/test_database.py::test_vault_offline_search_is_under_100ms PASSED  [ 54%]
+tests/test_lyrics_engine.py::test_format_lyrics_strips_headers_and_splits_2_and_4_lines PASSED [ 55%]
+tests/test_lyrics_engine.py::test_smart_all_caps_cleaning_preserves_mixed_case_and_proper_nouns PASSED [ 57%]
+tests/test_lyrics_engine.py::test_ghanaian_ascii_fallback_toggle PASSED  [ 59%]
+tests/test_lyrics_engine.py::test_strip_synced_timestamps_and_html_boilerplate_cleanup PASSED [ 60%]
+tests/test_lyrics_engine.py::test_search_cascade_vault_first_then_lrclib_dedup PASSED [ 62%]
+tests/test_lyrics_engine.py::test_search_cascade_ddgs_fallback_when_lrclib_misses PASSED [ 63%]
+tests/test_lyrics_engine.py::test_search_offline_resilience_still_returns_vault_hits PASSED [ 65%]
+tests/test_lyrics_engine.py::test_export_lyrics_txt_sanitizes_avoids_collisions_and_saves_to_vault PASSED [ 67%]
+tests/test_media_engine.py::test_sanitize_filename_strips_all_windows_illegal_chars PASSED [ 68%]
+tests/test_media_engine.py::test_sanitize_filename_preserves_ghanaian_utf8_and_caps_120 PASSED [ 70%]
+tests/test_media_engine.py::test_sanitize_filename_guards_reserved_windows_names_and_empty PASSED [ 72%]
+tests/test_media_engine.py::test_validate_media_url_accepts_http_and_rejects_invalid PASSED [ 73%]
+tests/test_media_engine.py::test_parse_timestamp_and_trim_range PASSED   [ 75%]
+tests/test_media_engine.py::test_extract_thumbnail_falls_back_to_last_thumbnails_entry PASSED [ 77%]
+tests/test_media_engine.py::test_build_ytdlp_download_command_uses_portable_bin_and_h264_aac PASSED [ 78%]
+tests/test_media_engine.py::test_build_ffmpeg_command_fast_copy_and_reencode_paths PASSED [ 80%]
+tests/test_media_engine.py::test_collision_safe_atomic_deliver_never_overwrites PASSED [ 81%]
+tests/test_media_engine.py::test_cross_drive_atomic_deliver_and_cleanup_on_error PASSED [ 83%]
+tests/test_media_engine.py::test_pipeline_success_moves_atomically_and_cleans_temp PASSED [ 85%]
+tests/test_media_engine.py::test_pipeline_failure_cleans_temp_and_leaves_ew7_clean PASSED [ 86%]
+tests/test_setlist_engine.py::test_parse_messy_whatsapp_message_preserves_ghanaian_utf8_and_short_titles PASSED [ 88%]
+tests/test_setlist_engine.py::test_parse_empty_input_raises_400 PASSED   [ 90%]
+tests/test_setlist_engine.py::test_batch_execution_isolates_failures_routes_presets_and_avoids_duplicate_vault_writes PASSED [ 91%]
+tests/test_ytdlp_updater.py::test_update_ytdlp_updated_and_refreshes_cached_version PASSED [ 93%]
+tests/test_ytdlp_updater.py::test_update_ytdlp_up_to_date PASSED         [ 95%]
+tests/test_ytdlp_updater.py::test_update_ytdlp_offline_cleans_partial_artifacts PASSED [ 96%]
+tests/test_ytdlp_updater.py::test_update_ytdlp_refuses_409_during_active_download_or_batch PASSED [ 98%]
+tests/test_ytdlp_updater.py::test_update_ytdlp_missing_binary_returns_503 PASSED [100%]
+
+======================= 61 passed, 1 warning in 12.06s ========================
 ```

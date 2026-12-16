@@ -13,7 +13,7 @@ import threading
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Callable, Literal
 from urllib.parse import urlparse
 
 from app.config import ConfigManager
@@ -22,6 +22,7 @@ from app.models import (
     MediaInspectResponse,
     MediaProgressEvent,
     MediaSearchItem,
+    YtDlpUpdateResponse,
 )
 
 logger = logging.getLogger(__name__)
@@ -401,12 +402,21 @@ class JobState:
 
 
 class MediaEngine:
-    """Handles YouTube search, URL inspection, and background atomic download jobs."""
+    """Handles YouTube search, URL inspection, atomic downloads, and yt-dlp self-updates."""
 
     def __init__(self, config_manager: ConfigManager) -> None:
         self.config_manager = config_manager
         self._jobs: dict[str, JobState] = {}
         self._jobs_lock = threading.Lock()
+        self._active_sync_downloads = 0
+        self._update_lock = threading.Lock()
+
+    def has_active_jobs(self) -> bool:
+        """Return True if any download job or synchronous batch download is currently running."""
+        with self._jobs_lock:
+            if self._active_sync_downloads > 0:
+                return True
+            return any(not job.done for job in self._jobs.values())
 
     def _require_binaries(self, *, need_ffmpeg: bool = False, need_ffprobe: bool = False) -> None:
         bin_dir = self.config_manager.bin_dir
@@ -621,18 +631,32 @@ class MediaEngine:
         worker.start()
         return job
 
-    def _run_download_pipeline(
+    def execute_download_sync(
         self,
         *,
-        job: JobState,
         url: str,
         preset: PresetType,
-        start_sec: float | None,
-        end_sec: float | None,
-        loudnorm: bool,
-        title_override: str | None,
-    ) -> None:
-        job_dir = self.config_manager.temp_dir / job.job_id
+        start_sec: float | None = None,
+        end_sec: float | None = None,
+        loudnorm: bool = True,
+        title_override: str | None = None,
+        job_id: str | None = None,
+        on_progress: Callable[[str, float, str], None] | None = None,
+    ) -> Path:
+        """Run the full portable yt-dlp/FFmpeg atomic pipeline synchronously inside ./temp/<id>/."""
+        valid_url = validate_media_url(url)
+        self._require_binaries(need_ffmpeg=True)
+
+        run_id = job_id or uuid.uuid4().hex[:12]
+        job_dir = self.config_manager.temp_dir / run_id
+
+        def _emit(status: str, pct: float, speed: str = "") -> None:
+            if on_progress is not None:
+                on_progress(status, pct, speed)
+
+        with self._jobs_lock:
+            self._active_sync_downloads += 1
+
         try:
             job_dir.mkdir(parents=True, exist_ok=True)
 
@@ -645,23 +669,22 @@ class MediaEngine:
                     status_code=500,
                 )
 
-            # Resolve clean title if not supplied
             media_title = (title_override or "").strip()
             if not media_title:
-                job.push("Searching", percent=5.0)
-                info = self.inspect_url(url)
+                _emit("Searching", 5.0, "")
+                info = self.inspect_url(valid_url)
                 media_title = info.title
 
             safe_base = sanitize_filename(media_title)
             download_template = job_dir / "source.%(ext)s"
             dl_cmd = build_ytdlp_download_command(
                 self.config_manager.bin_dir,
-                url=url,
+                url=valid_url,
                 preset=preset,
                 output_template=download_template,
             )
 
-            job.push("Downloading", percent=8.0)
+            _emit("Downloading", 8.0, "")
             proc = subprocess.Popen(
                 dl_cmd,
                 stdout=subprocess.PIPE,
@@ -688,7 +711,7 @@ class MediaEngine:
                     if pct_match:
                         raw_pct = float(pct_match.group(1))
                         scaled = 8.0 + (raw_pct * 0.72)  # 8% -> 80% during download
-                        job.push("Downloading", percent=scaled, speed=speed)
+                        _emit("Downloading", scaled, speed)
                 else:
                     last_output_line = line
 
@@ -705,8 +728,7 @@ class MediaEngine:
                 raise MediaEngineError("Downloaded source file was not produced.", 500)
             source_file = max(staged_sources, key=lambda p: p.stat().st_size)
 
-            # Optimize inside ./temp/<job_id>/
-            job.push("Optimizing for EW7", percent=85.0, speed="")
+            _emit("Optimizing for EW7", 85.0, "")
             ext = ".mp3" if preset == "mp3" else ".mp4"
             optimized_path = job_dir / f"optimized{ext}"
 
@@ -732,11 +754,37 @@ class MediaEngine:
                 detail = err_lines[-1] if err_lines else "FFmpeg optimization failed."
                 raise MediaEngineError(detail, 500)
 
-            # Atomic move into EW7 watched folder
-            job.push("Optimizing for EW7", percent=96.0, speed="")
+            _emit("Optimizing for EW7", 96.0, "")
             final_path = atomic_deliver(optimized_path, target_dir, safe_base, ext)
+            return final_path
+        finally:
+            if job_dir.exists():
+                shutil.rmtree(job_dir, ignore_errors=True)
+            with self._jobs_lock:
+                self._active_sync_downloads = max(0, self._active_sync_downloads - 1)
 
-            shutil.rmtree(job_dir, ignore_errors=True)
+    def _run_download_pipeline(
+        self,
+        *,
+        job: JobState,
+        url: str,
+        preset: PresetType,
+        start_sec: float | None,
+        end_sec: float | None,
+        loudnorm: bool,
+        title_override: str | None,
+    ) -> None:
+        try:
+            final_path = self.execute_download_sync(
+                url=url,
+                preset=preset,
+                start_sec=start_sec,
+                end_sec=end_sec,
+                loudnorm=loudnorm,
+                title_override=title_override,
+                job_id=job.job_id,
+                on_progress=lambda status, pct, speed: job.push(status, percent=pct, speed=speed),
+            )
             job.push(
                 "Ready in EasyWorship!",
                 percent=100.0,
@@ -746,12 +794,127 @@ class MediaEngine:
             )
         except MediaEngineError as exc:
             logger.warning("Download job %s failed: %s", job.job_id, exc.message)
-            shutil.rmtree(job_dir, ignore_errors=True)
             job.push("Error", speed="", error=exc.message, done=True)
         except Exception as exc:  # pragma: no cover - defensive booth safeguard
             logger.exception("Unexpected failure in download job %s: %s", job.job_id, exc)
-            shutil.rmtree(job_dir, ignore_errors=True)
             job.push("Error", speed="", error=f"Unexpected media error: {exc}", done=True)
+
+    def _cleanup_updater_artifacts(self) -> None:
+        """Remove partial or temporary yt-dlp updater files inside /bin after a failed update."""
+        bin_dir = self.config_manager.bin_dir
+        if not bin_dir.is_dir():
+            return
+        for pattern in ("yt-dlp.exe.new", "yt-dlp.exe.part", "yt-dlp.exe.old", "yt-dlp*.tmp"):
+            for artifact in bin_dir.glob(pattern):
+                if artifact.is_file():
+                    try:
+                        artifact.unlink()
+                    except OSError:
+                        pass
+
+    def update_ytdlp(
+        self,
+        *,
+        active_batch_check: Callable[[], bool] | None = None,
+    ) -> YtDlpUpdateResponse:
+        """Run ./bin/yt-dlp.exe -U safely with HTTP 409 busy guard and artifact cleanup."""
+        if not self._update_lock.acquire(blocking=False):
+            raise MediaEngineError(
+                "A yt-dlp engine update is already in progress.",
+                status_code=409,
+            )
+
+        try:
+            if self.has_active_jobs() or (active_batch_check is not None and active_batch_check()):
+                raise MediaEngineError(
+                    "Cannot update yt-dlp while a media download or setlist batch is running. Wait for it to finish and try again.",
+                    status_code=409,
+                )
+
+            yt_dlp = self.config_manager.bin_dir / "yt-dlp.exe"
+            if not yt_dlp.is_file():
+                raise MediaEngineError("Portable ./bin/yt-dlp.exe was not found.", status_code=503)
+
+            old_version = self.config_manager.get_yt_dlp_version(force_refresh=True)
+            cmd = [str(yt_dlp), "-U"]
+
+            try:
+                res = self._run_subprocess(cmd, timeout=60)
+            except MediaEngineError as exc:
+                self._cleanup_updater_artifacts()
+                new_version = self.config_manager.get_yt_dlp_version(force_refresh=True)
+                is_timeout = exc.status_code == 504
+                return YtDlpUpdateResponse(
+                    status="offline" if is_timeout else "error",
+                    old_version=old_version,
+                    new_version=new_version,
+                    message=(
+                        "Update timed out (offline or slow network). Existing yt-dlp binary preserved."
+                        if is_timeout
+                        else exc.message
+                    ),
+                    output=exc.message,
+                )
+
+            combined = "\n".join(
+                part.strip() for part in (res.stdout, res.stderr) if part and part.strip()
+            ).strip()
+            lower_out = combined.lower()
+
+            if res.returncode != 0:
+                self._cleanup_updater_artifacts()
+                new_version = self.config_manager.get_yt_dlp_version(force_refresh=True)
+                offline_markers = (
+                    "unable to download",
+                    "getaddrinfo",
+                    "name or service not known",
+                    "connection",
+                    "timed out",
+                    "network",
+                    "urlopen error",
+                    "failed to resolve",
+                    "no internet",
+                )
+                if any(marker in lower_out for marker in offline_markers):
+                    return YtDlpUpdateResponse(
+                        status="offline",
+                        old_version=old_version,
+                        new_version=new_version,
+                        message="Unable to reach update server (offline). Existing yt-dlp binary is unchanged.",
+                        output=combined,
+                    )
+                last_line = combined.splitlines()[-1] if combined else "yt-dlp update failed."
+                return YtDlpUpdateResponse(
+                    status="error",
+                    old_version=old_version,
+                    new_version=new_version,
+                    message=last_line,
+                    output=combined,
+                )
+
+            new_version = self.config_manager.get_yt_dlp_version(force_refresh=True)
+            if "up to date" in lower_out or (
+                old_version and new_version and old_version == new_version and "updated yt-dlp" not in lower_out
+            ):
+                return YtDlpUpdateResponse(
+                    status="up_to_date",
+                    old_version=old_version,
+                    new_version=new_version or old_version,
+                    message=f"yt-dlp is already up to date ({new_version or old_version or 'latest'}).",
+                    output=combined,
+                )
+
+            return YtDlpUpdateResponse(
+                status="updated",
+                old_version=old_version,
+                new_version=new_version,
+                message=(
+                    f"Updated yt-dlp from {old_version} to {new_version}."
+                    if old_version and new_version and old_version != new_version
+                    else f"yt-dlp updated cleanly ({new_version or 'latest'})."
+                ),
+                output=combined,
+            )
         finally:
-            if job_dir.exists():
-                shutil.rmtree(job_dir, ignore_errors=True)
+            self.config_manager.get_yt_dlp_version(force_refresh=True)
+            self._update_lock.release()

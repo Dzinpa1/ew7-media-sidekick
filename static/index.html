@@ -385,21 +385,60 @@
         <div class="panel-header">
           <div>
             <h2>WhatsApp Setlist Batch Prep</h2>
-            <p class="panel-desc">Paste Saturday-night worship team setlists, review matched vault songs &amp; media links, then process selected items.</p>
+            <p class="panel-desc">Paste raw WhatsApp setlists, review and edit the confirmation checklist, then run sequential prep without overloading the booth PC.</p>
           </div>
-          <span class="slice-pill">Scheduled: Slice 3</span>
+          <span class="slice-pill slice-pill-ready">Active Module</span>
         </div>
 
+        <!-- Step 1: Paste Raw WhatsApp Message -->
         <div class="shell-card">
-          <div class="split-placeholder">
-            <div class="placeholder-box">
-              <h3>Raw Setlist Message</h3>
-              <p>Paste raw WhatsApp text containing song titles, medleys, and YouTube links for automatic extraction.</p>
+          <div class="pane-header">
+            <h3>1. Paste Raw WhatsApp Message</h3>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-setlist-clear">Clear</button>
+          </div>
+          <textarea
+            class="input setlist-textarea"
+            id="setlist-raw"
+            rows="7"
+            placeholder="Paste a WhatsApp message with timestamps, song titles (English, Twi, Ga, Ewe), and YouTube/media links..."
+          ></textarea>
+          <div class="setlist-parse-actions">
+            <button type="button" class="btn btn-primary" id="btn-setlist-parse">Parse Setlist</button>
+            <span class="mode-hint">Parsing only checks your local offline Vault &mdash; nothing is fetched or downloaded until you confirm below.</span>
+          </div>
+          <div class="form-feedback hidden" id="setlist-error" role="alert"></div>
+        </div>
+
+        <!-- Step 2: Mandatory Confirmation Checklist & Batch Runner -->
+        <div class="shell-card hidden" id="setlist-checklist-card">
+          <div class="setlist-checklist-header">
+            <div>
+              <h3>2. Confirmation Checklist</h3>
+              <span class="results-count" id="setlist-summary">0 items</span>
             </div>
-            <div class="placeholder-box">
-              <h3>Confirmation Checklist</h3>
-              <p>Review Vault vs. Online lyric badges and per-video quality/trim controls before batch downloading.</p>
+            <div class="setlist-toolbar">
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-setlist-select-all">Select All</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-setlist-deselect-all">Deselect All</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-setlist-add-row">+ Add Item</button>
             </div>
+          </div>
+
+          <div class="setlist-rows" id="setlist-checklist-rows"></div>
+
+          <!-- Overall Batch Progress -->
+          <div class="setlist-batch-progress hidden" id="setlist-batch-progress" aria-live="polite">
+            <div class="progress-header">
+              <span class="progress-status" id="setlist-batch-status">Running batch...</span>
+              <span class="progress-metrics" id="setlist-batch-counts">0 / 0</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" id="setlist-progress-fill"></div>
+            </div>
+          </div>
+
+          <div class="setlist-run-footer">
+            <button type="button" class="btn btn-primary" id="btn-setlist-run">Run Prep Batch</button>
+            <span class="mode-hint" id="setlist-run-hint">Executes checked items sequentially with per-item failure isolation.</span>
           </div>
         </div>
       </section>
@@ -490,6 +529,21 @@
               </span>
             </label>
           </div>
+        </fieldset>
+
+        <fieldset class="form-section">
+          <legend>Engine Maintenance</legend>
+          <div class="updater-row">
+            <div class="updater-info">
+              <strong>Portable yt-dlp Engine</strong>
+              <small>Current version: <code id="settings-ytdlp-version">Checking...</code> &mdash; runs <code>./bin/yt-dlp.exe -U</code> safely when idle.</small>
+            </div>
+            <button type="button" class="btn btn-secondary" id="btn-update-ytdlp">
+              <span class="spinner hidden" id="ytdlp-update-spinner" aria-hidden="true"></span>
+              <span id="btn-update-ytdlp-label">Update yt-dlp Engine</span>
+            </button>
+          </div>
+          <div class="form-feedback hidden" id="ytdlp-update-feedback" role="status"></div>
         </fieldset>
 
         <div class="form-feedback hidden" id="settings-feedback" role="alert"></div>

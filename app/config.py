@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import shutil
+import subprocess
 import time
 import uuid
 from dataclasses import dataclass
@@ -18,6 +19,7 @@ from app.models import AppSettings, HealthResponse, SettingsResponse
 logger = logging.getLogger(__name__)
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
 @dataclass(frozen=True)
@@ -43,6 +45,7 @@ class ConfigManager:
         self.config_path = self.data_dir / "config.json"
         self.dev_videos_dir = self.data_dir / "dev_ew7" / "Videos"
         self.dev_audio_dir = self.data_dir / "dev_ew7" / "Audio"
+        self._yt_dlp_version_cache: tuple[tuple[int, int], str | None] | None = None
 
     def ensure_runtime_dirs(self) -> None:
         """Create required persistent and staging directories if missing."""
@@ -174,6 +177,51 @@ class ConfigManager:
             "deno_ok": (self.bin_dir / "deno.exe").is_file(),
         }
 
+    def invalidate_yt_dlp_version_cache(self) -> None:
+        """Clear cached yt-dlp version so the next check probes the binary."""
+        self._yt_dlp_version_cache = None
+
+    def get_yt_dlp_version(self, *, force_refresh: bool = False) -> str | None:
+        """Return cached version string of portable ./bin/yt-dlp.exe (None if unavailable)."""
+        yt_dlp = self.bin_dir / "yt-dlp.exe"
+        if not yt_dlp.is_file():
+            self._yt_dlp_version_cache = None
+            return None
+
+        try:
+            st = yt_dlp.stat()
+        except OSError:
+            return None
+
+        sig = (st.st_mtime_ns, st.st_size)
+        if not force_refresh and self._yt_dlp_version_cache is not None:
+            cached_sig, cached_ver = self._yt_dlp_version_cache
+            if cached_sig == sig:
+                return cached_ver
+
+        # Skip launching tiny test stub files that cannot be valid PE executables
+        if st.st_size < 1024 and not force_refresh:
+            self._yt_dlp_version_cache = (sig, None)
+            return None
+
+        try:
+            res = subprocess.run(
+                [str(yt_dlp), "--version"],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=10,
+                creationflags=CREATE_NO_WINDOW,
+                check=False,
+            )
+            version = res.stdout.strip().splitlines()[0].strip() if res.returncode == 0 and res.stdout.strip() else None
+        except (OSError, subprocess.SubprocessError):
+            version = None
+
+        self._yt_dlp_version_cache = (sig, version)
+        return version
+
     def get_settings_response(self) -> SettingsResponse:
         """Return saved settings paired with active resolved directories."""
         settings = self.load_settings()
@@ -204,6 +252,7 @@ class ConfigManager:
             yt_dlp_ok=binaries["yt_dlp_ok"],
             ffmpeg_ok=binaries["ffmpeg_ok"],
             deno_ok=binaries["deno_ok"],
+            yt_dlp_version=self.get_yt_dlp_version() if binaries["yt_dlp_ok"] else None,
             active_videos_dir=str(resolved.videos_dir),
             active_audio_dir=str(resolved.audio_dir),
         )

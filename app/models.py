@@ -52,8 +52,19 @@ class HealthResponse(BaseModel):
     yt_dlp_ok: bool
     ffmpeg_ok: bool
     deno_ok: bool
+    yt_dlp_version: str | None = None
     active_videos_dir: str
     active_audio_dir: str
+
+
+class YtDlpUpdateResponse(BaseModel):
+    """Structured result returned by POST /api/settings/update-ytdlp."""
+
+    status: Literal["updated", "up_to_date", "offline", "error"]
+    old_version: str | None = None
+    new_version: str | None = None
+    message: str
+    output: str = ""
 
 
 class MediaSearchItem(BaseModel):
@@ -220,5 +231,82 @@ class LyricsExportResponse(BaseModel):
     path: str
     slide_count: int
     song: VaultSongResponse
+
+
+class SetlistParseRequest(BaseModel):
+    """Request body for parsing a raw WhatsApp setlist message."""
+
+    raw_text: str = ""
+
+
+class SetlistItem(BaseModel):
+    """Editable confirmation checklist item produced by /api/setlist/parse."""
+
+    id: str = Field(min_length=1)
+    kind: Literal["song", "media"]
+    title: str = ""
+    url: str | None = None
+    checked: bool = True
+    preset: Literal["720p", "1080p", "mp3"] = "720p"
+    loudnorm: bool = True
+    start_time: str | None = None
+    end_time: str | None = None
+    in_vault: bool = False
+    vault_song_id: int | None = None
+    vault_title: str | None = None
+
+
+class SetlistParseResponse(BaseModel):
+    """Parsed checklist returned by /api/setlist/parse (no downloads yet)."""
+
+    items: list[SetlistItem]
+    song_count: int
+    media_count: int
+    skipped_lines: int = 0
+
+
+class SetlistRunRequest(BaseModel):
+    """User-confirmed checklist submitted to /api/setlist/run."""
+
+    items: list[SetlistItem]
+
+
+class SetlistRunStartResponse(BaseModel):
+    """Immediate response when a sequential setlist prep batch starts."""
+
+    job_id: str
+    status: str
+    total: int
+
+
+class SetlistItemResult(BaseModel):
+    """Per-item live status and outcome inside a setlist prep batch."""
+
+    id: str
+    kind: Literal["song", "media"]
+    title: str
+    url: str | None = None
+    preset: Literal["720p", "1080p", "mp3"] = "720p"
+    status: Literal["pending", "running", "done", "needs_review", "error"] = "pending"
+    message: str = ""
+    filename: str | None = None
+    source: str | None = None
+    formatted_text: str | None = None
+    slide_count: int | None = None
+    song: VaultSongResponse | None = None
+    error: str | None = None
+
+
+class SetlistBatchProgressEvent(BaseModel):
+    """SSE payload emitted by /api/setlist/progress/{job_id}."""
+
+    job_id: str
+    status: Literal["running", "completed"]
+    completed: int
+    total: int
+    current_item_id: str | None = None
+    done: bool = False
+    items: list[SetlistItemResult]
+
 
 

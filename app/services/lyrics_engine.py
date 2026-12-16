@@ -455,8 +455,14 @@ class LyricsEngine:
             warning=warning,
         )
 
-    def export_lyrics_txt(self, request: LyricsExportRequest) -> LyricsExportResponse:
-        """Format lyrics, auto-save to vault.db, and atomically write sanitized .txt to /data/exports/."""
+    def export_lyrics_txt(
+        self,
+        request: LyricsExportRequest,
+        *,
+        save_to_vault: bool = True,
+        existing_song: dict[str, Any] | None = None,
+    ) -> LyricsExportResponse:
+        """Format lyrics, optionally upsert to vault.db, and atomically write sanitized .txt to /data/exports/."""
         formatted = format_lyrics(
             LyricsFormatRequest(
                 raw_lyrics=request.raw_lyrics,
@@ -467,13 +473,16 @@ class LyricsEngine:
             )
         )
 
-        saved_row = self.vault.upsert_song(
-            title=request.title,
-            artist=request.artist,
-            language=request.language,
-            raw_lyrics=request.raw_lyrics,
-            source=request.source,
-        )
+        if save_to_vault or existing_song is None:
+            saved_row = self.vault.upsert_song(
+                title=request.title,
+                artist=request.artist,
+                language=request.language,
+                raw_lyrics=request.raw_lyrics,
+                source=request.source,
+            )
+        else:
+            saved_row = existing_song
 
         settings = self.config_manager.load_settings()
         export_dir = Path(settings.slides_output_dir)
