@@ -9,6 +9,8 @@ bin/*.exe
 bin/*.dll
 
 # Local runtime, staging & church-specific data
+dist/
+.build_cache/
 temp/
 dev_ew7/
 data/config.json

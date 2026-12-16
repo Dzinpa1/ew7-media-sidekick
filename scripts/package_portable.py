@@ -1,0 +1,518 @@
+"""Build a self-contained portable Windows USB release of EasyWorship 7 Media Sidekick.
+
+Usage:
+    .venv\\Scripts\\python.exe scripts\\package_portable.py
+    .venv\\Scripts\\python.exe scripts\\package_portable.py --upgrade C:\\EW7-Sidekick
+    .venv\\Scripts\\python.exe scripts\\package_portable.py --embed-zip path\\to\\python-3.12.10-embed-amd64.zip
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+import urllib.request
+import zipfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+PYTHON_EMBED_VERSION = "3.12.10"
+PYTHON_EMBED_FILENAME = f"python-{PYTHON_EMBED_VERSION}-embed-amd64.zip"
+PYTHON_EMBED_URL = (
+    f"https://www.python.org/ftp/python/{PYTHON_EMBED_VERSION}/{PYTHON_EMBED_FILENAME}"
+)
+
+REQUIRED_BINARIES = ("yt-dlp.exe", "deno.exe", "ffmpeg.exe", "ffprobe.exe")
+REQUIRED_REFERENCE_ASSETS = (
+    "IPHC_Prayer_Points_6_Slides_New Template.pptx",
+    "kjv_bible.json",
+)
+REQUIRED_TOP_FILES = (
+    "start_sidekick.bat",
+    "update_sidekick.bat",
+    "README_CHURCH_BOOTH.md",
+)
+UPGRADE_DIRS = ("app", "static", "bin", "runtime", "reference_v1_1")
+UPGRADE_FILES = (
+    "start_sidekick.bat",
+    "update_sidekick.bat",
+    "README_CHURCH_BOOTH.md",
+    "VERSION.txt",
+)
+
+# Top-level importable packages/modules verified inside runtime/Lib/site-packages
+REQUIRED_RUNTIME_PACKAGES = (
+    "fastapi",
+    "uvicorn",
+    "pydantic",
+    "httpx",
+    "bs4",
+    "ddgs",
+    "pypdf",
+    "pptx",
+    "python_multipart",
+)
+
+# Dev/test packages excluded when staging site-packages from .venv
+EXCLUDED_SITE_PREFIXES = (
+    "pip",
+    "setuptools",
+    "wheel",
+    "pkg_resources",
+    "pytest",
+    "_pytest",
+    "pluggy",
+    "iniconfig",
+    "pygments",
+    "__pycache__",
+)
+
+FORBIDDEN_BUNDLE_PATHS = (
+    ".git",
+    ".venv",
+    "tests",
+    ".pytest_cache",
+    "dist",
+    ".build_cache",
+    "data/dev_ew7",
+    "data/vault.db",
+    "data/vault.db-wal",
+    "data/vault.db-shm",
+    "data/config.json",
+    "data/slide_config.json",
+    "data/corrections.txt",
+    "data/bible_cache.json",
+    "data/exports",
+    "data/templates",
+)
+
+
+class PackagingError(RuntimeError):
+    """Raised when required binaries, assets, or runtime dependencies fail validation."""
+
+
+def _copy_ignore_pycache(_dir: str, names: list[str]) -> set[str]:
+    return {n for n in names if n == "__pycache__" or n.endswith((".pyc", ".pyo"))}
+
+
+def _is_excluded_site_entry(name: str) -> bool:
+    low = name.lower()
+    if low == "__pycache__" or low.endswith((".pyc", ".pyo")):
+        return True
+    for prefix in EXCLUDED_SITE_PREFIXES:
+        if low == prefix or low.startswith(f"{prefix}-") or low.startswith(f"{prefix}."):
+            return True
+    return False
+
+
+def validate_source_tree(project_root: Path) -> None:
+    """Fail loudly if any required source folder, binary, or default asset is missing or empty."""
+    for folder in ("app", "static"):
+        p = project_root / folder
+        if not p.is_dir():
+            raise PackagingError(f"Required directory missing: {p}")
+
+    for filename in REQUIRED_TOP_FILES:
+        p = project_root / filename
+        if not p.is_file() or p.stat().st_size == 0:
+            raise PackagingError(f"Required top-level file missing or empty: {p}")
+
+    for binary in REQUIRED_BINARIES:
+        p = project_root / "bin" / binary
+        if not p.is_file() or p.stat().st_size == 0:
+            raise PackagingError(f"Required portable binary missing or empty: {p}")
+
+    for asset in REQUIRED_REFERENCE_ASSETS:
+        p = project_root / "reference_v1_1" / asset
+        if not p.is_file() or p.stat().st_size == 0:
+            raise PackagingError(f"Required default reference asset missing or empty: {p}")
+
+
+def ensure_embed_zip(cache_dir: Path, embed_zip_override: Path | None = None) -> Path:
+    """Return path to Windows Embeddable Python 3.12 zip, downloading once to cache if needed."""
+    if embed_zip_override is not None:
+        resolved = embed_zip_override.resolve()
+        if not resolved.is_file() or resolved.stat().st_size == 0:
+            raise PackagingError(f"Specified embeddable Python zip missing or empty: {resolved}")
+        return resolved
+
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    cached = cache_dir / PYTHON_EMBED_FILENAME
+    if cached.is_file() and cached.stat().st_size > 0:
+        return cached
+
+    tmp = cache_dir / f"{PYTHON_EMBED_FILENAME}.download.tmp"
+    print(f"Downloading official Embeddable Python {PYTHON_EMBED_VERSION} -> {cached} ...")
+    try:
+        req = urllib.request.Request(
+            PYTHON_EMBED_URL,
+            headers={"User-Agent": "EW7-Sidekick-Packager/1.0"},
+        )
+        with urllib.request.urlopen(req, timeout=120) as resp, tmp.open("wb") as out:
+            shutil.copyfileobj(resp, out)
+        if tmp.stat().st_size == 0:
+            raise PackagingError("Downloaded Embeddable Python zip was empty.")
+        os.replace(tmp, cached)
+        return cached
+    except Exception as exc:
+        if tmp.exists():
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+        raise PackagingError(
+            f"Failed to download Embeddable Python {PYTHON_EMBED_VERSION}: {exc}"
+        ) from exc
+
+
+def _configure_embed_pth(runtime_dir: Path) -> None:
+    """Configure python312._pth so embeddable Python sees Lib\\site-packages and bundle root (..)."""
+    pth_files = sorted(runtime_dir.glob("python*._pth"))
+    if not pth_files:
+        pth_path = runtime_dir / "python312._pth"
+        zip_name = "python312.zip"
+    else:
+        pth_path = pth_files[0]
+        existing = pth_path.read_text(encoding="utf-8").splitlines()
+        zip_name = next((ln.strip() for ln in existing if ln.strip().endswith(".zip")), "python312.zip")
+
+    lines = [
+        zip_name,
+        ".",
+        r"Lib\site-packages",
+        "..",
+        "import site",
+        "",
+    ]
+    pth_path.write_text("\n".join(lines), encoding="utf-8")
+
+
+def _verify_runtime_packages(site_packages: Path) -> None:
+    """Confirm every required runtime dependency is present and non-empty."""
+    missing: list[str] = []
+    for pkg in REQUIRED_RUNTIME_PACKAGES:
+        pkg_dir = site_packages / pkg
+        pkg_file = site_packages / f"{pkg}.py"
+        if pkg_dir.is_dir() and any(pkg_dir.iterdir()):
+            continue
+        if pkg_file.is_file() and pkg_file.stat().st_size > 0:
+            continue
+        missing.append(pkg)
+
+    if missing:
+        raise PackagingError(
+            "Portable runtime is missing required Python dependencies in Lib/site-packages: "
+            + ", ".join(missing)
+        )
+
+
+def install_portable_runtime(
+    embed_zip: Path,
+    runtime_dir: Path,
+    *,
+    venv_site_packages: Path | None = None,
+    pip_install: bool = False,
+    requirements_path: Path | None = None,
+    pip_exe: Path | None = None,
+    verify_packages: bool = True,
+) -> None:
+    """Extract embeddable Python 3.12, patch ._pth, and populate Lib/site-packages."""
+    if runtime_dir.exists():
+        shutil.rmtree(runtime_dir)
+    runtime_dir.mkdir(parents=True, exist_ok=True)
+
+    try:
+        with zipfile.ZipFile(embed_zip, "r") as zf:
+            zf.extractall(runtime_dir)
+    except zipfile.BadZipFile as exc:
+        raise PackagingError(f"Invalid embeddable Python zip archive: {embed_zip}") from exc
+
+    python_exe = runtime_dir / "python.exe"
+    if not python_exe.is_file() or python_exe.stat().st_size == 0:
+        raise PackagingError(f"Embeddable runtime missing python.exe after extraction: {python_exe}")
+
+    _configure_embed_pth(runtime_dir)
+    site_packages = runtime_dir / "Lib" / "site-packages"
+    site_packages.mkdir(parents=True, exist_ok=True)
+
+    if pip_install:
+        if not pip_exe or not pip_exe.is_file():
+            raise PackagingError(f"pip executable not found for --pip-install: {pip_exe}")
+        if not requirements_path or not requirements_path.is_file():
+            raise PackagingError(f"requirements.txt not found: {requirements_path}")
+        res = subprocess.run(
+            [
+                str(pip_exe),
+                "install",
+                "--target",
+                str(site_packages),
+                "--no-user",
+                "--prefer-binary",
+                "-r",
+                str(requirements_path),
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+        )
+        if res.returncode != 0:
+            raise PackagingError(f"pip install --target failed:\n{res.stderr or res.stdout}")
+    else:
+        if venv_site_packages is None or not venv_site_packages.is_dir():
+            raise PackagingError(
+                f"Virtual environment site-packages directory not found: {venv_site_packages}"
+            )
+        for entry in venv_site_packages.iterdir():
+            if _is_excluded_site_entry(entry.name):
+                continue
+            dest = site_packages / entry.name
+            if entry.is_dir():
+                shutil.copytree(entry, dest, ignore=_copy_ignore_pycache)
+            elif entry.is_file():
+                shutil.copy2(entry, dest)
+
+    if verify_packages:
+        _verify_runtime_packages(site_packages)
+
+
+def _git_version_label(project_root: Path) -> str:
+    try:
+        res = subprocess.run(
+            ["git", "describe", "--tags", "--always", "--dirty"],
+            cwd=str(project_root),
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+        if res.returncode == 0 and res.stdout.strip():
+            return res.stdout.strip()
+    except OSError:
+        pass
+    return "portable"
+
+
+def audit_bundle(bundle_dir: Path) -> None:
+    """Verify bundle integrity and confirm zero dev/test/runtime data leaked into the release."""
+    for rel in FORBIDDEN_BUNDLE_PATHS:
+        leaked = bundle_dir / rel
+        if leaked.exists():
+            raise PackagingError(f"Forbidden dev/runtime artifact leaked into bundle: {leaked}")
+
+    for pycache in bundle_dir.rglob("__pycache__"):
+        raise PackagingError(f"Forbidden __pycache__ leaked into bundle: {pycache}")
+
+    required_checks = [
+        bundle_dir / "runtime" / "python.exe",
+        bundle_dir / "app" / "main.py",
+        bundle_dir / "static" / "index.html",
+        bundle_dir / "static" / "styles.css",
+        bundle_dir / "static" / "app.js",
+        bundle_dir / "VERSION.txt",
+        *(bundle_dir / f for f in REQUIRED_TOP_FILES),
+        *(bundle_dir / "bin" / b for b in REQUIRED_BINARIES),
+        *(bundle_dir / "reference_v1_1" / a for a in REQUIRED_REFERENCE_ASSETS),
+    ]
+    for path in required_checks:
+        if not path.is_file() or path.stat().st_size == 0:
+            raise PackagingError(f"Bundle verification failed — missing or empty file: {path}")
+
+    for empty_dir in ("data", "temp"):
+        d = bundle_dir / empty_dir
+        if not d.is_dir():
+            raise PackagingError(f"Bundle missing required empty directory: {d}")
+        if any(d.iterdir()):
+            raise PackagingError(f"Bundle directory must be empty for clean USB deploy: {d}")
+
+
+def build_portable_bundle(
+    project_root: Path,
+    output_dir: Path,
+    *,
+    embed_zip: Path | None = None,
+    pip_install: bool = False,
+    verify_packages: bool = True,
+) -> Path:
+    """Assemble a clean, verified portable USB release at output_dir."""
+    root = project_root.resolve()
+    out = output_dir.resolve()
+    validate_source_tree(root)
+
+    resolved_embed = ensure_embed_zip(root / ".build_cache", embed_zip_override=embed_zip)
+
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(parents=True, exist_ok=True)
+
+    # Copy application code & static UI (zero __pycache__)
+    shutil.copytree(root / "app", out / "app", ignore=_copy_ignore_pycache)
+    shutil.copytree(root / "static", out / "static", ignore=_copy_ignore_pycache)
+
+    # Copy strictly required portable binaries
+    (out / "bin").mkdir(parents=True, exist_ok=True)
+    for binary in REQUIRED_BINARIES:
+        shutil.copy2(root / "bin" / binary, out / "bin" / binary)
+
+    # Copy strictly required read-only reference_v1_1 default assets
+    (out / "reference_v1_1").mkdir(parents=True, exist_ok=True)
+    for asset in REQUIRED_REFERENCE_ASSETS:
+        shutil.copy2(root / "reference_v1_1" / asset, out / "reference_v1_1" / asset)
+
+    # Copy launchers & church operator guide
+    for filename in REQUIRED_TOP_FILES:
+        shutil.copy2(root / filename, out / filename)
+
+    # Write VERSION.txt metadata
+    ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    version_text = (
+        f"EasyWorship 7 Media Sidekick (Portable Windows Release)\n"
+        f"Build: {_git_version_label(root)}\n"
+        f"Python: {PYTHON_EMBED_VERSION} (Embeddable amd64)\n"
+        f"Built UTC: {ts}\n"
+    )
+    (out / "VERSION.txt").write_text(version_text, encoding="utf-8")
+
+    # Create clean empty /data and /temp directories
+    (out / "data").mkdir(parents=True, exist_ok=True)
+    (out / "temp").mkdir(parents=True, exist_ok=True)
+
+    # Stage portable Python 3.12 runtime + verified site-packages
+    install_portable_runtime(
+        resolved_embed,
+        out / "runtime",
+        venv_site_packages=root / ".venv" / "Lib" / "site-packages",
+        pip_install=pip_install,
+        requirements_path=root / "requirements.txt",
+        pip_exe=root / ".venv" / "Scripts" / "pip.exe",
+        verify_packages=verify_packages,
+    )
+
+    audit_bundle(out)
+    return out
+
+
+def upgrade_installation(
+    bundle_dir: Path,
+    target_dir: Path,
+    *,
+    create_backup: bool = True,
+) -> Path | None:
+    """Update an existing church PC installation while strictly preserving <target_dir>/data/."""
+    src = bundle_dir.resolve()
+    dst = target_dir.resolve()
+
+    if not src.is_dir():
+        raise PackagingError(f"Source bundle directory does not exist: {src}")
+    if not dst.is_dir():
+        raise PackagingError(f"Target installation directory does not exist: {dst}")
+    if src == dst:
+        raise PackagingError("Source bundle and target installation directories must differ.")
+
+    backup_dir: Path | None = None
+    if create_backup:
+        backup_dir = dst.parent / f"{dst.name}_BACKUP"
+        if backup_dir.exists():
+            shutil.rmtree(backup_dir)
+        backup_dir.mkdir(parents=True, exist_ok=True)
+        for dirname in UPGRADE_DIRS:
+            existing = dst / dirname
+            if existing.is_dir():
+                shutil.copytree(existing, backup_dir / dirname)
+        for filename in UPGRADE_FILES:
+            existing_f = dst / filename
+            if existing_f.is_file():
+                shutil.copy2(existing_f, backup_dir / filename)
+
+    # Strictly replace ONLY code, runtime, binaries, default assets, and launchers — NEVER /data/
+    for dirname in UPGRADE_DIRS:
+        src_sub = src / dirname
+        dst_sub = dst / dirname
+        if src_sub.is_dir():
+            if dst_sub.exists():
+                shutil.rmtree(dst_sub)
+            shutil.copytree(src_sub, dst_sub)
+
+    for filename in UPGRADE_FILES:
+        src_file = src / filename
+        if src_file.is_file():
+            shutil.copy2(src_file, dst / filename)
+
+    (dst / "data").mkdir(parents=True, exist_ok=True)
+    (dst / "temp").mkdir(parents=True, exist_ok=True)
+    return backup_dir
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Build or upgrade a self-contained portable Windows release of EW7 Media Sidekick."
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=None,
+        help="Output bundle directory (default: dist/EW7-Sidekick).",
+    )
+    parser.add_argument(
+        "--embed-zip",
+        type=Path,
+        default=None,
+        help="Optional local path to python-3.12.10-embed-amd64.zip.",
+    )
+    parser.add_argument(
+        "--pip-install",
+        action="store_true",
+        help="Install packages into runtime via pip --target instead of copying verified .venv site-packages.",
+    )
+    parser.add_argument(
+        "--upgrade",
+        type=Path,
+        default=None,
+        help="Upgrade an existing church PC installation directory while strictly preserving /data/.",
+    )
+    parser.add_argument(
+        "--source-bundle",
+        type=Path,
+        default=None,
+        help="Use an already-built portable bundle directory when running --upgrade.",
+    )
+    args = parser.parse_args(argv)
+
+    project_root = Path(__file__).resolve().parent.parent
+    output_dir = args.output or (project_root / "dist" / "EW7-Sidekick")
+
+    try:
+        if args.upgrade is not None:
+            bundle_dir = (
+                args.source_bundle.resolve()
+                if args.source_bundle is not None
+                else build_portable_bundle(
+                    project_root,
+                    output_dir,
+                    embed_zip=args.embed_zip,
+                    pip_install=args.pip_install,
+                )
+            )
+            backup = upgrade_installation(bundle_dir, args.upgrade)
+            print(f"[OK] Upgraded {args.upgrade.resolve()} (preserved /data/).")
+            if backup:
+                print(f"[OK] Backup saved to {backup}.")
+        else:
+            bundle_dir = build_portable_bundle(
+                project_root,
+                output_dir,
+                embed_zip=args.embed_zip,
+                pip_install=args.pip_install,
+            )
+            print(f"[OK] Portable USB bundle ready at: {bundle_dir}")
+        return 0
+    except PackagingError as exc:
+        print(f"[ERROR] {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
