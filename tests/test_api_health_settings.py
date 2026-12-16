@@ -183,6 +183,17 @@ def test_ui_shell_serves_locally_with_zero_external_cdns(tmp_path: Path) -> None
     assert "/api/setlist/run" in js
     assert "/api/settings/update-ytdlp" in js
 
+    # Tab 4 IPHC Slide Generator controls
+    assert 'id="tab-btn-slides"' in html
+    assert 'id="panel-slides" role="tabpanel" aria-labelledby="tab-btn-slides" hidden' in html
+    assert 'id="slides-raw-text"' in html
+    assert 'id="slides-template-select"' in html
+    assert 'id="btn-slides-preview"' in html
+    assert 'id="btn-slides-generate"' in html
+    assert 'id="slides-corrections-text"' in html
+    assert "/api/slides/preview" in js
+    assert "/api/slides/generate" in js
+
     # Tab visibility [hidden] safeguard and Light/Dark theme rules
     assert "[hidden]" in css
     assert "display: none !important;" in css

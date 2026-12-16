@@ -1,6 +1,6 @@
 # EasyWorship 7 Media Sidekick — Build Progress & Quality-Gate Log
 
-**Current Phase:** Slice 3 Verified (V1.0 Feature-Complete) → Awaiting Architect Approval for Slice 4
+**Current Phase:** Slice 4 Verified (V1.1 Slide Generator Complete) → Awaiting Architect Approval for Slice 5
 
 **Last Updated:** 2026-12-16
 
@@ -66,13 +66,17 @@
 
   * \[x\] Added 1-click `POST /api/settings/update-ytdlp` (`./bin/yt-dlp.exe -U` off the event loop, HTTP 409 guard during active downloads/batches/updates, partial artifact cleanup on failure, cached `yt_dlp_version` refresh in `/api/health` header badge) and Settings modal updater UI.
 
-* \[ \] **Slice 4 (V1.1): IPHC Order-of-Service Slide Generator Migration**
+* \[x\] **Slice 4 (V1.1): IPHC Order-of-Service Slide Generator Migration**
 
-  * Port `iphc_slide_generator.py` into `app/services/slide_generator.py`.
+  * \[x\] Installed `pypdf==7.4.0`, `python-pptx==1.0.2`, `python-multipart==0.0.34` and locked `requirements.txt`.
 
-  * Externalize `MAX_CHARS_TEXT`, colors, font size bounds, and `corrections.txt` into `/data/slide_config.json` + UI controls.
+  * \[x\] Ported `iphc_slide_generator.py` into `app/services/slide_generator.py` preserving exact Tahoma width tables, deep XML slide cloning, offline `kjv_bible.json` resolution, and split-word repair without touching `/reference_v1_1/`.
 
-  * Build Tab 4 PDF dropzone, editable slide preview/warning cards, and `.pptx` generation using `/data/templates/`.
+  * \[x\] Externalized `max_chars_text`, title colors, font size bounds, split-decks toggle, and template selection into `/data/slide_config.json` (atomic writes + corrupt recovery) and editable `/data/corrections.txt` rules.
+
+  * \[x\] Built `/api/slides/*` endpoints (`config`, `corrections`, `templates`, validated `templates/upload`, `parse-pdf`, `preview` with low-noise actionable warnings, and atomic collision-safe `generate` via `./temp/<id>/` → `/data/exports/`).
+
+  * \[x\] Built Tab 4 (`IPHC Slides`) UI with PDF upload, order-of-service editor, `.pptx` template selector/uploader, editable pre-build slide preview & warnings, slide settings & `corrections.txt` panels, Dark/Light parity, and zero external CDNs.
 
 * \[ \] **Slice 5: Portable Windows Packaging & Church PC Deployment**
 
@@ -345,4 +349,92 @@ tests/test_ytdlp_updater.py::test_update_ytdlp_refuses_409_during_active_downloa
 tests/test_ytdlp_updater.py::test_update_ytdlp_missing_binary_returns_503 PASSED [100%]
 
 ======================= 61 passed, 1 warning in 12.06s ========================
+```
+
+### Slice 4 — Verified (2026-12-16)
+* **Live Chrome E2E Check (`http://127.0.0.1:8000`):** Hard reload produced **0 console errors**, **0 external CDN requests**, and all 4 tabs (`Lyrics Rescue`, `Video & Audio Drop`, `Setlist Prep`, `IPHC Slides`). Verified default template (`IPHC_Prayer_Points_6_Slides_New Template.pptx`), `Load Sample` resolving offline KJV verses (`Psalms 91:11-12`, `1 Corinthians 15:58`), bogus reference (`Hezekiah 9:99`) amber pre-build warning, `.pptx` generation into `data/exports/` (`IPHC_Sunday_Service_Prayer_Points.pptx` & `IPHC_Sunday_Service_Confessions.pptx`), and `/data/slide_config.json` + `/data/corrections.txt` saves.
+* **Offline & Hygiene Audit:** Zero external CSS/JS CDN links in `/static/*`; `.\bin\deno.exe check static\app.js` passed (`OK`); `./temp/` empty (`0` items); `/reference_v1_1/` completely untouched.
+* **Exact `pytest` Output (`.venv\Scripts\pytest.exe -v`):**
+```text
+============================= test session starts =============================
+platform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0 -- C:\Projects\EW7-Sidekick\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Projects\EW7-Sidekick
+configfile: pytest.ini
+testpaths: tests
+plugins: anyio-4.16.0
+collecting ... collected 70 items
+
+tests/test_api_health_settings.py::test_health_endpoint_in_dev_mode_with_binaries PASSED [  1%]
+tests/test_api_health_settings.py::test_health_endpoint_reports_missing_binaries PASSED [  2%]
+tests/test_api_health_settings.py::test_settings_get_and_post_persists_and_toggles_dev_mode PASSED [  4%]
+tests/test_api_health_settings.py::test_settings_post_invalid_payload_returns_422_json PASSED [  5%]
+tests/test_api_health_settings.py::test_get_bind_host_respects_lan_bind_setting PASSED [  7%]
+tests/test_api_health_settings.py::test_ui_shell_serves_locally_with_zero_external_cdns PASSED [  8%]
+tests/test_api_health_settings.py::test_no_hardcoded_personal_user_paths_in_app_or_static PASSED [ 10%]
+tests/test_api_lyrics.py::test_vault_list_and_upsert_endpoints PASSED    [ 11%]
+tests/test_api_lyrics.py::test_lyrics_format_endpoint PASSED             [ 12%]
+tests/test_api_lyrics.py::test_lyrics_search_endpoint_offline_fallback_and_empty_query PASSED [ 14%]
+tests/test_api_lyrics.py::test_lyrics_export_endpoint_writes_txt_and_autosaves_vault PASSED [ 15%]
+tests/test_api_media.py::test_media_search_returns_top_results_with_thumbnail_fallback PASSED [ 17%]
+tests/test_api_media.py::test_media_search_empty_query_and_missing_binaries PASSED [ 18%]
+tests/test_api_media.py::test_media_inspect_valid_and_invalid_urls PASSED [ 20%]
+tests/test_api_media.py::test_media_download_and_sse_progress_stream_success PASSED [ 21%]
+tests/test_api_media.py::test_media_download_validation_and_unknown_job_404 PASSED [ 22%]
+tests/test_api_setlist.py::test_setlist_parse_endpoint_and_validation PASSED [ 24%]
+tests/test_api_setlist.py::test_setlist_run_and_sse_progress_stream PASSED [ 25%]
+tests/test_api_slides.py::test_slides_config_and_corrections_endpoints PASSED [ 27%]
+tests/test_api_slides.py::test_slides_templates_preview_and_generate_endpoints PASSED [ 28%]
+tests/test_api_slides.py::test_slides_upload_validation_endpoints PASSED [ 30%]
+tests/test_config.py::test_load_settings_creates_default_config PASSED   [ 31%]
+tests/test_config.py::test_save_and_reload_settings_persists PASSED      [ 32%]
+tests/test_config.py::test_dev_mode_fallback_creates_data_dev_ew7_folders PASSED [ 34%]
+tests/test_config.py::test_real_ew7_folders_disable_dev_mode PASSED      [ 35%]
+tests/test_config.py::test_partial_missing_folder_triggers_dev_mode_for_missing_only PASSED [ 37%]
+tests/test_config.py::test_corrupt_config_recovers_safely PASSED         [ 38%]
+tests/test_config.py::test_check_binaries_detects_yt_dlp_ffmpeg_and_deno PASSED [ 40%]
+tests/test_config.py::test_unwritable_resolved_folder_reports_folder_error PASSED [ 41%]
+tests/test_config.py::test_cleanup_stale_temp_removes_old_and_keeps_recent PASSED [ 42%]
+tests/test_config.py::test_app_settings_rejects_invalid_values PASSED    [ 44%]
+tests/test_database.py::test_vault_initializes_schema_and_indexes PASSED [ 45%]
+tests/test_database.py::test_vault_upsert_deduplicates_normalized_title_and_artist PASSED [ 47%]
+tests/test_database.py::test_vault_diacritic_and_typo_tolerant_search PASSED [ 48%]
+tests/test_database.py::test_vault_chorus_line_search_ranks_title_above_body PASSED [ 50%]
+tests/test_database.py::test_vault_offline_search_is_under_100ms PASSED  [ 51%]
+tests/test_lyrics_engine.py::test_format_lyrics_strips_headers_and_splits_2_and_4_lines PASSED [ 52%]
+tests/test_lyrics_engine.py::test_smart_all_caps_cleaning_preserves_mixed_case_and_proper_nouns PASSED [ 54%]
+tests/test_lyrics_engine.py::test_ghanaian_ascii_fallback_toggle PASSED  [ 55%]
+tests/test_lyrics_engine.py::test_strip_synced_timestamps_and_html_boilerplate_cleanup PASSED [ 57%]
+tests/test_lyrics_engine.py::test_search_cascade_vault_first_then_lrclib_dedup PASSED [ 58%]
+tests/test_lyrics_engine.py::test_search_cascade_ddgs_fallback_when_lrclib_misses PASSED [ 60%]
+tests/test_lyrics_engine.py::test_search_offline_resilience_still_returns_vault_hits PASSED [ 61%]
+tests/test_lyrics_engine.py::test_export_lyrics_txt_sanitizes_avoids_collisions_and_saves_to_vault PASSED [ 62%]
+tests/test_media_engine.py::test_sanitize_filename_strips_all_windows_illegal_chars PASSED [ 64%]
+tests/test_media_engine.py::test_sanitize_filename_preserves_ghanaian_utf8_and_caps_120 PASSED [ 65%]
+tests/test_media_engine.py::test_sanitize_filename_guards_reserved_windows_names_and_empty PASSED [ 67%]
+tests/test_media_engine.py::test_validate_media_url_accepts_http_and_rejects_invalid PASSED [ 68%]
+tests/test_media_engine.py::test_parse_timestamp_and_trim_range PASSED   [ 70%]
+tests/test_media_engine.py::test_extract_thumbnail_falls_back_to_last_thumbnails_entry PASSED [ 71%]
+tests/test_media_engine.py::test_build_ytdlp_download_command_uses_portable_bin_and_h264_aac PASSED [ 72%]
+tests/test_media_engine.py::test_build_ffmpeg_command_fast_copy_and_reencode_paths PASSED [ 74%]
+tests/test_media_engine.py::test_collision_safe_atomic_deliver_never_overwrites PASSED [ 75%]
+tests/test_media_engine.py::test_cross_drive_atomic_deliver_and_cleanup_on_error PASSED [ 77%]
+tests/test_media_engine.py::test_pipeline_success_moves_atomically_and_cleans_temp PASSED [ 78%]
+tests/test_media_engine.py::test_pipeline_failure_cleans_temp_and_leaves_ew7_clean PASSED [ 80%]
+tests/test_setlist_engine.py::test_parse_messy_whatsapp_message_preserves_ghanaian_utf8_and_short_titles PASSED [ 81%]
+tests/test_setlist_engine.py::test_parse_empty_input_raises_400 PASSED   [ 82%]
+tests/test_setlist_engine.py::test_batch_execution_isolates_failures_routes_presets_and_avoids_duplicate_vault_writes PASSED [ 84%]
+tests/test_slide_generator.py::test_tahoma_sizing_and_reference_normalization_parity PASSED [ 85%]
+tests/test_slide_generator.py::test_slide_config_persistence_and_corrupt_recovery PASSED [ 87%]
+tests/test_slide_generator.py::test_kjv_lookup_corrections_and_actionable_warnings PASSED [ 88%]
+tests/test_slide_generator.py::test_blank_and_overflow_slide_warnings PASSED [ 90%]
+tests/test_slide_generator.py::test_atomic_pptx_generation_collision_safety_and_readonly_reference PASSED [ 91%]
+tests/test_slide_generator.py::test_template_upload_rejects_traversal_and_invalid_pptx PASSED [ 92%]
+tests/test_ytdlp_updater.py::test_update_ytdlp_updated_and_refreshes_cached_version PASSED [ 94%]
+tests/test_ytdlp_updater.py::test_update_ytdlp_up_to_date PASSED         [ 95%]
+tests/test_ytdlp_updater.py::test_update_ytdlp_offline_cleans_partial_artifacts PASSED [ 97%]
+tests/test_ytdlp_updater.py::test_update_ytdlp_refuses_409_during_active_download_or_batch PASSED [ 98%]
+tests/test_ytdlp_updater.py::test_update_ytdlp_missing_binary_returns_503 PASSED [100%]
+
+======================= 70 passed, 1 warning in 16.40s ========================
 ```

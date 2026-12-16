@@ -1,8 +1,9 @@
 """Pydantic schemas for EasyWorship 7 Media Sidekick."""
 
+import re
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 DEFAULT_EW7_VIDEOS_DIR = (
     r"C:\Users\Public\Documents\Softouch\EasyWorship\Default\v7\Resources\Videos"
@@ -307,6 +308,161 @@ class SetlistBatchProgressEvent(BaseModel):
     current_item_id: str | None = None
     done: bool = False
     items: list[SetlistItemResult]
+
+
+HEX_COLOR_RE = re.compile(r"^#?([0-9A-Fa-f]{6})$")
+
+
+def _normalize_hex_color(value: str) -> str:
+    match = HEX_COLOR_RE.match((value or "").strip())
+    if not match:
+        raise ValueError("Color must be a 6-digit hex code such as #FAF7F2.")
+    return f"#{match.group(1).upper()}"
+
+
+class SlideConfig(BaseModel):
+    """Persistent IPHC Slide Generator settings stored in /data/slide_config.json."""
+
+    max_chars_text: int = Field(default=210, ge=80, le=600)
+    light_color: str = Field(default="#FAF7F2")
+    muted_color: str = Field(default="#A8A29E")
+    accent_color_override: str | None = None
+    title_font_min: int = Field(default=34, ge=16, le=72)
+    title_font_max: int = Field(default=54, ge=16, le=96)
+    point_font_min: int = Field(default=26, ge=14, le=60)
+    point_font_max: int = Field(default=36, ge=14, le=72)
+    verse_font_min: int = Field(default=16, ge=10, le=40)
+    verse_font_max: int = Field(default=24, ge=10, le=48)
+    confession_font_min: int = Field(default=26, ge=14, le=60)
+    confession_font_max: int = Field(default=36, ge=14, le=72)
+    selected_template: str = ""
+    split_decks: bool = True
+
+    @field_validator("light_color", "muted_color")
+    @classmethod
+    def validate_required_hex(cls, value: str) -> str:
+        return _normalize_hex_color(value)
+
+    @field_validator("accent_color_override")
+    @classmethod
+    def validate_optional_hex(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        return _normalize_hex_color(value)
+
+    @model_validator(mode="after")
+    def validate_font_ranges(self) -> "SlideConfig":
+        pairs = (
+            ("title", self.title_font_min, self.title_font_max),
+            ("point", self.point_font_min, self.point_font_max),
+            ("verse", self.verse_font_min, self.verse_font_max),
+            ("confession", self.confession_font_min, self.confession_font_max),
+        )
+        for label, lo, hi in pairs:
+            if lo > hi:
+                raise ValueError(f"{label}_font_min ({lo}) must not exceed {label}_font_max ({hi}).")
+        return self
+
+
+class CorrectionRule(BaseModel):
+    """Single wrong => right text replacement rule from /data/corrections.txt."""
+
+    wrong: str
+    right: str
+
+
+class CorrectionsResponse(BaseModel):
+    """Serialized /data/corrections.txt content and parsed active rules."""
+
+    raw_text: str
+    rules: list[CorrectionRule]
+
+
+class CorrectionsUpdateRequest(BaseModel):
+    """Request body for saving /data/corrections.txt."""
+
+    raw_text: str
+
+
+class SlideTemplateInfo(BaseModel):
+    """Metadata and prototype validation status for a .pptx template."""
+
+    name: str
+    path: str
+    source: Literal["default", "custom"]
+    valid: bool
+    missing_styles: list[str] = Field(default_factory=list)
+
+
+class SlideTemplatesResponse(BaseModel):
+    """Available .pptx templates and current selection."""
+
+    templates: list[SlideTemplateInfo]
+    selected_template: str
+    default_template: str | None = None
+
+
+class SlideItem(BaseModel):
+    """Structured single slide description shared between preview and .pptx builder."""
+
+    type: Literal["title", "heading_points", "point", "heading_confessions", "confession"]
+    n: int | None = None
+    title: str = ""
+    date: str = ""
+    details: list[str] = Field(default_factory=list)
+    body: str = ""
+    ref: str = ""
+    verse: str = ""
+
+
+class SlidePreviewRequest(BaseModel):
+    """Request body for POST /api/slides/preview."""
+
+    raw_text: str | None = None
+    slides: list[SlideItem] | None = None
+    template_path: str | None = None
+    config_override: SlideConfig | None = None
+
+
+class SlidePreviewResponse(BaseModel):
+    """Slide-by-slide preview and actionable warnings returned before building .pptx."""
+
+    raw_text: str = ""
+    slides: list[SlideItem]
+    warnings: list[str] = Field(default_factory=list)
+    matched_corrections: list[str] = Field(default_factory=list)
+    unmatched_corrections: list[str] = Field(default_factory=list)
+    template_ok: bool = True
+    template_path: str = ""
+    prayer_slide_count: int = 0
+    confession_slide_count: int = 0
+
+
+class SlideGenerateRequest(BaseModel):
+    """Request body for POST /api/slides/generate."""
+
+    deck_name: str = Field(default="IPHC_Service", min_length=1)
+    raw_text: str | None = None
+    slides: list[SlideItem] | None = None
+    template_path: str | None = None
+    split_decks: bool | None = None
+
+
+class GeneratedDeckFile(BaseModel):
+    """Single generated .pptx deck metadata."""
+
+    deck_type: Literal["prayer_points", "confessions", "combined"]
+    filename: str
+    path: str
+    slide_count: int
+
+
+class SlideGenerateResponse(BaseModel):
+    """Response returned by POST /api/slides/generate."""
+
+    files: list[GeneratedDeckFile]
+    warnings: list[str] = Field(default_factory=list)
+
 
 
 

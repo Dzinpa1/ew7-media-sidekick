@@ -94,6 +94,10 @@
         <span class="tab-index">3</span>
         Setlist Prep
       </button>
+      <button type="button" class="tab-btn" role="tab" id="tab-btn-slides" aria-selected="false" aria-controls="panel-slides" data-tab="slides">
+        <span class="tab-index">4</span>
+        IPHC Slides
+      </button>
     </nav>
 
     <!-- Active Output Strip -->
@@ -441,6 +445,167 @@
             <span class="mode-hint" id="setlist-run-hint">Executes checked items sequentially with per-item failure isolation.</span>
           </div>
         </div>
+      </section>
+
+      <!-- Tab 4: IPHC Order-of-Service Slide Generator (V1.1) -->
+      <section class="tab-panel" id="panel-slides" role="tabpanel" aria-labelledby="tab-btn-slides" hidden>
+        <div class="panel-header">
+          <div>
+            <h2>IPHC Order-of-Service Slide Generator</h2>
+            <p class="panel-desc">Upload the weekly bulletin PDF or paste prayer points &amp; confessions, resolve offline KJV verses, review warnings, and build ready-to-project <code>.pptx</code> decks into <code>/data/exports/</code>.</p>
+          </div>
+          <span class="slice-pill slice-pill-ready">Active Module</span>
+        </div>
+
+        <!-- Step 1: Bulletin Input & Template Selector -->
+        <div class="shell-card">
+          <div class="pane-header">
+            <h3>1. Order of Service &amp; Template</h3>
+            <div class="slides-toolbar">
+              <input type="file" id="slides-pdf-file" accept=".pdf" class="hidden" />
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-slides-upload-pdf">Upload Bulletin PDF</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-slides-sample">Load Sample</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-slides-clear">Clear</button>
+            </div>
+          </div>
+
+          <div class="slides-top-grid">
+            <label class="field">
+              <span>Deck Base Name</span>
+              <input type="text" class="input" id="slides-deck-name" name="slides_deck_name" value="IPHC_Sunday_Service" autocomplete="off" />
+            </label>
+
+            <label class="field">
+              <span>PowerPoint Template (<code>.pptx</code>)</span>
+              <div class="slides-template-row">
+                <select class="input" id="slides-template-select" name="slides_template_select"></select>
+                <input type="file" id="slides-template-file" accept=".pptx" class="hidden" />
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-slides-upload-template">Upload .pptx</button>
+              </div>
+            </label>
+          </div>
+
+          <label class="field">
+            <span>Order-of-Service / Prayer Points &amp; Confessions Text</span>
+            <textarea
+              class="input slides-textarea"
+              id="slides-raw-text"
+              name="slides_raw_text"
+              rows="9"
+              placeholder="Upload a weekly bulletin PDF above, or paste SERMON OF THE WEEK, numbered prayer points with Bible refs like (Ps. 91:11-12), and CONFESSIONS FOR THE WEEK..."
+            ></textarea>
+          </label>
+
+          <div class="slides-actions-row">
+            <button type="button" class="btn btn-primary" id="btn-slides-preview">Preview Slides &amp; Check Warnings</button>
+            <button type="button" class="btn btn-secondary" id="btn-slides-generate">Generate .pptx Deck</button>
+          </div>
+
+          <div class="form-feedback hidden" id="slides-feedback" role="status"></div>
+          <div class="slides-output-box hidden" id="slides-output-box" aria-live="polite"></div>
+        </div>
+
+        <!-- Step 2: Pre-Build Slide Preview & Actionable Warnings -->
+        <div class="shell-card hidden" id="slides-preview-card">
+          <div class="setlist-checklist-header">
+            <div>
+              <h3>2. Pre-Build Slide Preview</h3>
+              <span class="results-count" id="slides-preview-summary">0 slides</span>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-slides-recheck">Re-Check Edits</button>
+          </div>
+
+          <div class="slides-warnings-box hidden" id="slides-warnings-box" role="status"></div>
+          <div class="slides-preview-grid" id="slides-preview-grid"></div>
+        </div>
+
+        <!-- Step 3: Persistent Slide Config & corrections.txt -->
+        <details class="shell-card slides-settings-details" id="slides-settings-details">
+          <summary class="slides-details-summary">
+            <span>3. Slide Rules, Typography &amp; <code>corrections.txt</code></span>
+            <span class="results-count" id="slides-corrections-count">0 active rules</span>
+          </summary>
+
+          <div class="slides-config-split">
+            <!-- /data/slide_config.json -->
+            <form id="slide-config-form" class="lyrics-pane" novalidate>
+              <div class="pane-header">
+                <h3>Slide Config (<code>/data/slide_config.json</code>)</h3>
+                <button type="submit" class="btn btn-secondary btn-sm" id="btn-save-slide-config">Save Config</button>
+              </div>
+
+              <div class="slides-cfg-grid">
+                <label class="field">
+                  <span>Max Chars / Confession</span>
+                  <input type="number" class="input" id="slide-cfg-max-chars" name="max_chars_text" min="80" max="600" value="210" />
+                </label>
+                <label class="field">
+                  <span>Light Text Color</span>
+                  <input type="color" class="input input-color" id="slide-cfg-light" name="light_color" value="#FAF7F2" />
+                </label>
+                <label class="field">
+                  <span>Muted Text Color</span>
+                  <input type="color" class="input input-color" id="slide-cfg-muted" name="muted_color" value="#A8A29E" />
+                </label>
+                <label class="field">
+                  <span>Accent Override (optional)</span>
+                  <input type="text" class="input" id="slide-cfg-accent" name="accent_color_override" placeholder="Blank = template orange" />
+                </label>
+              </div>
+
+              <div class="slides-font-grid">
+                <label class="field">
+                  <span>Title Min / Max (pt)</span>
+                  <div class="font-pair">
+                    <input type="number" class="input" id="slide-cfg-title-min" name="title_font_min" min="16" max="72" value="34" />
+                    <input type="number" class="input" id="slide-cfg-title-max" name="title_font_max" min="16" max="96" value="54" />
+                  </div>
+                </label>
+                <label class="field">
+                  <span>Point Min / Max (pt)</span>
+                  <div class="font-pair">
+                    <input type="number" class="input" id="slide-cfg-point-min" name="point_font_min" min="14" max="60" value="26" />
+                    <input type="number" class="input" id="slide-cfg-point-max" name="point_font_max" min="14" max="72" value="36" />
+                  </div>
+                </label>
+                <label class="field">
+                  <span>Verse Min / Max (pt)</span>
+                  <div class="font-pair">
+                    <input type="number" class="input" id="slide-cfg-verse-min" name="verse_font_min" min="10" max="40" value="16" />
+                    <input type="number" class="input" id="slide-cfg-verse-max" name="verse_font_max" min="10" max="48" value="24" />
+                  </div>
+                </label>
+                <label class="field">
+                  <span>Confession Min / Max (pt)</span>
+                  <div class="font-pair">
+                    <input type="number" class="input" id="slide-cfg-conf-min" name="confession_font_min" min="14" max="60" value="26" />
+                    <input type="number" class="input" id="slide-cfg-conf-max" name="confession_font_max" min="14" max="72" value="36" />
+                  </div>
+                </label>
+              </div>
+
+              <label class="inline-toggle">
+                <input type="checkbox" id="slide-cfg-split-decks" name="split_decks" checked />
+                <span>Split output into separate <code>_Prayer_Points.pptx</code> &amp; <code>_Confessions.pptx</code> decks</span>
+              </label>
+
+              <div class="form-feedback hidden" id="slide-config-feedback" role="status"></div>
+            </form>
+
+            <!-- /data/corrections.txt -->
+            <div class="lyrics-pane">
+              <div class="pane-header">
+                <h3>Corrections (<code>/data/corrections.txt</code>)</h3>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-save-corrections">Save Corrections</button>
+              </div>
+              <label class="field lyrics-textarea-field">
+                <span>One rule per line: <code>wrong text =&gt; right text</code></span>
+                <textarea class="input slides-textarea" id="slides-corrections-text" name="corrections_text" rows="10"></textarea>
+              </label>
+              <div class="form-feedback hidden" id="slides-corrections-feedback" role="status"></div>
+            </div>
+          </div>
+        </details>
       </section>
     </main>
   </div>

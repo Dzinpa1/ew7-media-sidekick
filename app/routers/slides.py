@@ -1,0 +1,102 @@
+"""IPHC Order-of-Service Slide Generator API routes (V1.1)."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, File, Request, UploadFile
+
+from app.models import (
+    CorrectionsResponse,
+    CorrectionsUpdateRequest,
+    SlideConfig,
+    SlideGenerateRequest,
+    SlideGenerateResponse,
+    SlidePreviewRequest,
+    SlidePreviewResponse,
+    SlideTemplateInfo,
+    SlideTemplatesResponse,
+)
+from app.services.slide_generator import SlideGeneratorError, SlideGeneratorService
+
+router = APIRouter(prefix="/api/slides", tags=["slides"])
+
+
+def get_slide_service(request: Request) -> SlideGeneratorService:
+    """Retrieve the active SlideGeneratorService from FastAPI app state."""
+    return request.app.state.slide_service
+
+
+@router.get("/config", response_model=SlideConfig)
+def get_slide_config(svc: SlideGeneratorService = Depends(get_slide_service)) -> SlideConfig:
+    """Return persistent /data/slide_config.json settings."""
+    return svc.load_slide_config()
+
+
+@router.post("/config", response_model=SlideConfig)
+def update_slide_config(
+    payload: SlideConfig,
+    svc: SlideGeneratorService = Depends(get_slide_service),
+) -> SlideConfig:
+    """Validate and atomically save /data/slide_config.json."""
+    return svc.save_slide_config(payload)
+
+
+@router.get("/corrections", response_model=CorrectionsResponse)
+def get_corrections(svc: SlideGeneratorService = Depends(get_slide_service)) -> CorrectionsResponse:
+    """Return /data/corrections.txt raw text and active rules."""
+    return svc.load_corrections()
+
+
+@router.post("/corrections", response_model=CorrectionsResponse)
+def update_corrections(
+    payload: CorrectionsUpdateRequest,
+    svc: SlideGeneratorService = Depends(get_slide_service),
+) -> CorrectionsResponse:
+    """Atomically save /data/corrections.txt rules."""
+    return svc.save_corrections(payload.raw_text)
+
+
+@router.get("/templates", response_model=SlideTemplatesResponse)
+def list_templates(svc: SlideGeneratorService = Depends(get_slide_service)) -> SlideTemplatesResponse:
+    """List default read-only and custom /data/templates/ .pptx decks."""
+    return svc.list_templates()
+
+
+@router.post("/templates/upload", response_model=SlideTemplateInfo)
+def upload_template(
+    file: UploadFile = File(...),
+    svc: SlideGeneratorService = Depends(get_slide_service),
+) -> SlideTemplateInfo:
+    """Validate and store a custom .pptx template inside /data/templates/."""
+    content = file.file.read()
+    return svc.save_uploaded_template(file.filename or "", content)
+
+
+@router.post("/parse-pdf", response_model=SlidePreviewResponse)
+def parse_bulletin_pdf(
+    file: UploadFile = File(...),
+    svc: SlideGeneratorService = Depends(get_slide_service),
+) -> SlidePreviewResponse:
+    """Parse an uploaded order-of-service PDF and return slide preview + warnings."""
+    fname = (file.filename or "").lower()
+    if not fname.endswith(".pdf"):
+        raise SlideGeneratorError("Please upload a valid .pdf bulletin file.", 400)
+    raw_text = svc.extract_pdf_text(file.file.read())
+    return svc.preview_slides(SlidePreviewRequest(raw_text=raw_text))
+
+
+@router.post("/preview", response_model=SlidePreviewResponse)
+def preview_slides(
+    payload: SlidePreviewRequest,
+    svc: SlideGeneratorService = Depends(get_slide_service),
+) -> SlidePreviewResponse:
+    """Parse order-of-service text or validate edited slides before generating .pptx."""
+    return svc.preview_slides(payload)
+
+
+@router.post("/generate", response_model=SlideGenerateResponse)
+def generate_slides(
+    payload: SlideGenerateRequest,
+    svc: SlideGeneratorService = Depends(get_slide_service),
+) -> SlideGenerateResponse:
+    """Atomically build .pptx deck(s) inside ./temp/ and deliver to /data/exports/."""
+    return svc.generate_decks(payload)

@@ -12,6 +12,7 @@
       lyrics: document.getElementById("panel-lyrics"),
       media: document.getElementById("panel-media"),
       setlist: document.getElementById("panel-setlist"),
+      slides: document.getElementById("panel-slides"),
     },
     badgeDevMode: document.getElementById("badge-dev-mode"),
     badgeEw7Folders: document.getElementById("badge-ew7-folders"),
@@ -70,6 +71,45 @@
     setlistBatchCounts: document.getElementById("setlist-batch-counts"),
     setlistProgressFill: document.getElementById("setlist-progress-fill"),
     btnSetlistRun: document.getElementById("btn-setlist-run"),
+    // Tab 4: IPHC Slide Generator
+    slidesPdfFile: document.getElementById("slides-pdf-file"),
+    btnSlidesUploadPdf: document.getElementById("btn-slides-upload-pdf"),
+    btnSlidesSample: document.getElementById("btn-slides-sample"),
+    btnSlidesClear: document.getElementById("btn-slides-clear"),
+    slidesDeckName: document.getElementById("slides-deck-name"),
+    slidesTemplateSelect: document.getElementById("slides-template-select"),
+    slidesTemplateFile: document.getElementById("slides-template-file"),
+    btnSlidesUploadTemplate: document.getElementById("btn-slides-upload-template"),
+    slidesRawText: document.getElementById("slides-raw-text"),
+    btnSlidesPreview: document.getElementById("btn-slides-preview"),
+    btnSlidesGenerate: document.getElementById("btn-slides-generate"),
+    slidesFeedback: document.getElementById("slides-feedback"),
+    slidesOutputBox: document.getElementById("slides-output-box"),
+    slidesPreviewCard: document.getElementById("slides-preview-card"),
+    slidesPreviewSummary: document.getElementById("slides-preview-summary"),
+    btnSlidesRecheck: document.getElementById("btn-slides-recheck"),
+    slidesWarningsBox: document.getElementById("slides-warnings-box"),
+    slidesPreviewGrid: document.getElementById("slides-preview-grid"),
+    slidesCorrectionsCount: document.getElementById("slides-corrections-count"),
+    slideConfigForm: document.getElementById("slide-config-form"),
+    slideCfgMaxChars: document.getElementById("slide-cfg-max-chars"),
+    slideCfgLight: document.getElementById("slide-cfg-light"),
+    slideCfgMuted: document.getElementById("slide-cfg-muted"),
+    slideCfgAccent: document.getElementById("slide-cfg-accent"),
+    slideCfgTitleMin: document.getElementById("slide-cfg-title-min"),
+    slideCfgTitleMax: document.getElementById("slide-cfg-title-max"),
+    slideCfgPointMin: document.getElementById("slide-cfg-point-min"),
+    slideCfgPointMax: document.getElementById("slide-cfg-point-max"),
+    slideCfgVerseMin: document.getElementById("slide-cfg-verse-min"),
+    slideCfgVerseMax: document.getElementById("slide-cfg-verse-max"),
+    slideCfgConfMin: document.getElementById("slide-cfg-conf-min"),
+    slideCfgConfMax: document.getElementById("slide-cfg-conf-max"),
+    slideCfgSplitDecks: document.getElementById("slide-cfg-split-decks"),
+    btnSaveSlideConfig: document.getElementById("btn-save-slide-config"),
+    slideConfigFeedback: document.getElementById("slide-config-feedback"),
+    slidesCorrectionsText: document.getElementById("slides-corrections-text"),
+    btnSaveCorrections: document.getElementById("btn-save-corrections"),
+    slidesCorrectionsFeedback: document.getElementById("slides-corrections-feedback"),
     // Tab 1: Smart Lyrics Rescue
     lyricsSearchForm: document.getElementById("lyrics-search-form"),
     lyricsQueryInput: document.getElementById("lyrics-query-input"),
@@ -152,6 +192,26 @@
   let activeSetlistSource = null;
   let setlistRunning = false;
   let customRowCounter = 1;
+
+  // Tab 4 Slides state
+  let currentSlidesData = [];
+  let slidesInitialized = false;
+
+  const SAMPLE_SLIDES_TEXT = [
+    "LIFE IMPACT SERVICE - 20th December 2026",
+    "",
+    "SERMON OF THE WEEK",
+    "Title: WALKING IN DIVINE VICTORY",
+    "Scripture Reference: 1 Jn. 5:4, Ps. 91:11-12",
+    "Speaker: Rev. Samuel Mensah",
+    "",
+    "PRAYER POINTS FOR THE WEEK",
+    "1. Thank God for His unfailing mercy and protection over IPHC and Ghana. (Ps. 91:11-12)",
+    "2. Pray for renewed hunger and boldness to preach the Gospel everywhere. (I Cor. 15:58)",
+    "",
+    "CONFESSIONS FOR THE WEEK",
+    "I walk in divine victory every single day. The Lord goes before me and makes every crooked path straight. No weapon formed against my family shall prosper in Jesus' mighty name. Amen!",
+  ].join("\n");
 
   function showToast(message, variant = "ok") {
     elements.toast.textContent = message;
@@ -1713,6 +1773,527 @@
     }
   }
 
+  // --- Tab 4: IPHC Order-of-Service Slide Generator ---
+
+  function setSlidesBanner(el, message, type) {
+    if (!message) {
+      el.classList.add("hidden");
+      el.textContent = "";
+      return;
+    }
+    el.textContent = message;
+    el.className = `form-feedback ${type}`;
+  }
+
+  function populateSlideConfigForm(cfg) {
+    elements.slideCfgMaxChars.value = String(cfg.max_chars_text);
+    elements.slideCfgLight.value = cfg.light_color || "#FAF7F2";
+    elements.slideCfgMuted.value = cfg.muted_color || "#A8A29E";
+    elements.slideCfgAccent.value = cfg.accent_color_override || "";
+    elements.slideCfgTitleMin.value = String(cfg.title_font_min);
+    elements.slideCfgTitleMax.value = String(cfg.title_font_max);
+    elements.slideCfgPointMin.value = String(cfg.point_font_min);
+    elements.slideCfgPointMax.value = String(cfg.point_font_max);
+    elements.slideCfgVerseMin.value = String(cfg.verse_font_min);
+    elements.slideCfgVerseMax.value = String(cfg.verse_font_max);
+    elements.slideCfgConfMin.value = String(cfg.confession_font_min);
+    elements.slideCfgConfMax.value = String(cfg.confession_font_max);
+    elements.slideCfgSplitDecks.checked = Boolean(cfg.split_decks);
+  }
+
+  async function loadSlidesWorkspaceData() {
+    try {
+      const [cfgResp, corrResp, tplResp] = await Promise.all([
+        fetch("/api/slides/config", { cache: "no-store" }),
+        fetch("/api/slides/corrections", { cache: "no-store" }),
+        fetch("/api/slides/templates", { cache: "no-store" }),
+      ]);
+
+      if (cfgResp.ok) {
+        populateSlideConfigForm(await cfgResp.json());
+      }
+      if (corrResp.ok) {
+        const corr = await corrResp.json();
+        elements.slidesCorrectionsText.value = corr.raw_text || "";
+        elements.slidesCorrectionsCount.textContent = `${corr.rules.length} active rule${
+          corr.rules.length === 1 ? "" : "s"
+        }`;
+      }
+      if (tplResp.ok) {
+        renderTemplatesSelect(await tplResp.json());
+      }
+      slidesInitialized = true;
+    } catch (_err) {
+      // Non-fatal if loaded lazily later.
+    }
+  }
+
+  function renderTemplatesSelect(tplData) {
+    elements.slidesTemplateSelect.innerHTML = "";
+    const templates = tplData.templates || [];
+    if (!templates.length) {
+      const opt = document.createElement("option");
+      opt.value = "";
+      opt.textContent = "No .pptx templates found";
+      elements.slidesTemplateSelect.appendChild(opt);
+      return;
+    }
+
+    templates.forEach((tpl) => {
+      const opt = document.createElement("option");
+      opt.value = tpl.path;
+      opt.textContent = tpl.valid ? tpl.name : `${tpl.name} (Invalid)`;
+      elements.slidesTemplateSelect.appendChild(opt);
+    });
+
+    if (tplData.selected_template) {
+      const hasMatch = templates.some((t) => t.path === tplData.selected_template);
+      if (hasMatch) {
+        elements.slidesTemplateSelect.value = tplData.selected_template;
+      }
+    }
+  }
+
+  function renderSlidePreview(preview) {
+    currentSlidesData = (preview.slides || []).map((s) => ({
+      ...s,
+      details: Array.isArray(s.details) ? [...s.details] : [],
+    }));
+    elements.slidesPreviewCard.classList.remove("hidden");
+    elements.slidesPreviewSummary.textContent = `${currentSlidesData.length} total slides \u2022 ${preview.prayer_slide_count} prayer deck, ${preview.confession_slide_count} confessions deck`;
+
+    // Warnings panel
+    const warnings = preview.warnings || [];
+    elements.slidesWarningsBox.innerHTML = "";
+    elements.slidesWarningsBox.classList.remove("hidden", "has-warnings", "all-clear");
+    if (warnings.length) {
+      elements.slidesWarningsBox.classList.add("has-warnings");
+      const heading = document.createElement("strong");
+      heading.textContent = `${warnings.length} Pre-Build Warning${warnings.length === 1 ? "" : "s"}`;
+      const ul = document.createElement("ul");
+      ul.className = "slides-warnings-list";
+      warnings.forEach((w) => {
+        const li = document.createElement("li");
+        li.textContent = w;
+        ul.appendChild(li);
+      });
+      elements.slidesWarningsBox.appendChild(heading);
+      elements.slidesWarningsBox.appendChild(ul);
+    } else {
+      elements.slidesWarningsBox.classList.add("all-clear");
+      elements.slidesWarningsBox.textContent = "All pre-build checks passed \u2014 ready to generate .pptx.";
+    }
+
+    // Editable Slide-by-Slide Preview Cards
+    elements.slidesPreviewGrid.innerHTML = "";
+    const typeLabels = {
+      title: "Title Slide",
+      heading_points: "Section Heading",
+      point: "Prayer Point",
+      heading_confessions: "Section Heading",
+      confession: "Confession Slide",
+    };
+
+    currentSlidesData.forEach((slide, idx) => {
+      const card = document.createElement("article");
+      card.className = "deck-slide-card";
+
+      const head = document.createElement("div");
+      head.className = "deck-slide-head";
+
+      const numSpan = document.createElement("span");
+      numSpan.className = "slide-card-num";
+      numSpan.textContent =
+        slide.type === "point" && slide.n
+          ? `Slide ${idx + 1} \u2022 Prayer Point ${slide.n}`
+          : `Slide ${idx + 1}`;
+
+      const badge = document.createElement("span");
+      badge.className = "source-tag source-lrclib";
+      badge.textContent = typeLabels[slide.type] || slide.type;
+
+      head.appendChild(numSpan);
+      head.appendChild(badge);
+      card.appendChild(head);
+
+      if (slide.type === "heading_points" || slide.type === "heading_confessions") {
+        const box = document.createElement("div");
+        box.className = "deck-slide-heading-preview";
+        box.textContent =
+          slide.type === "heading_points"
+            ? "PRAYER POINTS FOR THE WEEK"
+            : "CONFESSIONS FOR THE WEEK";
+        card.appendChild(box);
+      } else if (slide.type === "title") {
+        const titleField = document.createElement("label");
+        titleField.className = "field";
+        titleField.innerHTML = "<span>Sermon / Service Title</span>";
+        const titleInput = document.createElement("input");
+        titleInput.type = "text";
+        titleInput.className = "input";
+        titleInput.id = `preview-slide-title-${idx}`;
+        titleInput.name = `preview_slide_title_${idx}`;
+        titleInput.value = slide.title || "";
+        titleInput.addEventListener("input", () => {
+          slide.title = titleInput.value;
+        });
+        titleField.appendChild(titleInput);
+
+        const dateField = document.createElement("label");
+        dateField.className = "field";
+        dateField.innerHTML = "<span>Date</span>";
+        const dateInput = document.createElement("input");
+        dateInput.type = "text";
+        dateInput.className = "input";
+        dateInput.id = `preview-slide-date-${idx}`;
+        dateInput.name = `preview_slide_date_${idx}`;
+        dateInput.value = slide.date || "";
+        dateInput.addEventListener("input", () => {
+          slide.date = dateInput.value;
+        });
+        dateField.appendChild(dateInput);
+
+        const detField = document.createElement("label");
+        detField.className = "field";
+        detField.innerHTML = "<span>Details (one per line)</span>";
+        const detArea = document.createElement("textarea");
+        detArea.className = "input";
+        detArea.rows = 3;
+        detArea.id = `preview-slide-details-${idx}`;
+        detArea.name = `preview_slide_details_${idx}`;
+        detArea.value = (slide.details || []).join("\n");
+        detArea.addEventListener("input", () => {
+          slide.details = detArea.value
+            .split(/\r?\n/)
+            .map((l) => l.trim())
+            .filter(Boolean);
+        });
+        detField.appendChild(detArea);
+
+        card.appendChild(titleField);
+        card.appendChild(dateField);
+        card.appendChild(detField);
+      } else if (slide.type === "point") {
+        const bodyField = document.createElement("label");
+        bodyField.className = "field";
+        bodyField.innerHTML = "<span>Prayer Point</span>";
+        const bodyArea = document.createElement("textarea");
+        bodyArea.className = "input";
+        bodyArea.rows = 3;
+        bodyArea.id = `preview-slide-body-${idx}`;
+        bodyArea.name = `preview_slide_body_${idx}`;
+        bodyArea.value = slide.body || "";
+        bodyArea.addEventListener("input", () => {
+          slide.body = bodyArea.value;
+        });
+        bodyField.appendChild(bodyArea);
+
+        const refField = document.createElement("label");
+        refField.className = "field";
+        refField.innerHTML = "<span>Scripture Reference</span>";
+        const refInput = document.createElement("input");
+        refInput.type = "text";
+        refInput.className = "input";
+        refInput.id = `preview-slide-ref-${idx}`;
+        refInput.name = `preview_slide_ref_${idx}`;
+        refInput.value = slide.ref || "";
+        refInput.addEventListener("input", () => {
+          slide.ref = refInput.value;
+        });
+        refField.appendChild(refInput);
+
+        const verseField = document.createElement("label");
+        verseField.className = "field";
+        verseField.innerHTML = "<span>KJV Verse Text</span>";
+        const verseArea = document.createElement("textarea");
+        verseArea.className = "input";
+        verseArea.rows = 3;
+        verseArea.id = `preview-slide-verse-${idx}`;
+        verseArea.name = `preview_slide_verse_${idx}`;
+        verseArea.value = slide.verse || "";
+        verseArea.addEventListener("input", () => {
+          slide.verse = verseArea.value;
+        });
+        verseField.appendChild(verseArea);
+
+        card.appendChild(bodyField);
+        card.appendChild(refField);
+        card.appendChild(verseField);
+      } else {
+        const confField = document.createElement("label");
+        confField.className = "field";
+        confField.innerHTML = "<span>Confession Text</span>";
+        const confArea = document.createElement("textarea");
+        confArea.className = "input";
+        confArea.rows = 4;
+        confArea.id = `preview-slide-conf-${idx}`;
+        confArea.name = `preview_slide_conf_${idx}`;
+        confArea.value = slide.body || "";
+        confArea.addEventListener("input", () => {
+          slide.body = confArea.value;
+        });
+        confField.appendChild(confArea);
+        card.appendChild(confField);
+      }
+
+      elements.slidesPreviewGrid.appendChild(card);
+    });
+  }
+
+  async function handlePreviewSlides({ fromEditedSlides = false } = {}) {
+    setSlidesBanner(elements.slidesFeedback, "", "");
+    elements.slidesOutputBox.classList.add("hidden");
+
+    const payload = {
+      template_path: elements.slidesTemplateSelect.value || null,
+    };
+    if (fromEditedSlides && currentSlidesData.length) {
+      payload.slides = currentSlidesData;
+      payload.raw_text = elements.slidesRawText.value;
+    } else {
+      const raw = elements.slidesRawText.value.trim();
+      if (!raw) {
+        setSlidesBanner(
+          elements.slidesFeedback,
+          "Upload a bulletin PDF or paste order-of-service text before previewing.",
+          "error"
+        );
+        return;
+      }
+      payload.raw_text = raw;
+    }
+
+    elements.btnSlidesPreview.disabled = true;
+    try {
+      const resp = await fetch("/api/slides/preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const body = await resp.json();
+      if (!resp.ok) {
+        setSlidesBanner(elements.slidesFeedback, body.detail || "Preview failed.", "error");
+        return;
+      }
+      renderSlidePreview(body);
+    } catch (_err) {
+      setSlidesBanner(elements.slidesFeedback, "Could not reach /api/slides/preview.", "error");
+    } finally {
+      elements.btnSlidesPreview.disabled = false;
+    }
+  }
+
+  async function handleGenerateSlides() {
+    setSlidesBanner(elements.slidesFeedback, "", "");
+    elements.slidesOutputBox.classList.add("hidden");
+
+    const deckName = elements.slidesDeckName.value.trim() || "IPHC_Sunday_Service";
+    const payload = {
+      deck_name: deckName,
+      template_path: elements.slidesTemplateSelect.value || null,
+      split_decks: elements.slideCfgSplitDecks.checked,
+    };
+
+    if (currentSlidesData.length) {
+      payload.slides = currentSlidesData;
+      payload.raw_text = elements.slidesRawText.value;
+    } else if (elements.slidesRawText.value.trim()) {
+      payload.raw_text = elements.slidesRawText.value;
+    } else {
+      setSlidesBanner(
+        elements.slidesFeedback,
+        "Upload a bulletin PDF or paste order-of-service text first.",
+        "error"
+      );
+      return;
+    }
+
+    elements.btnSlidesGenerate.disabled = true;
+    elements.btnSlidesGenerate.textContent = "Building .pptx...";
+    try {
+      const resp = await fetch("/api/slides/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const body = await resp.json();
+      if (!resp.ok) {
+        setSlidesBanner(elements.slidesFeedback, body.detail || "Failed to generate .pptx.", "error");
+        return;
+      }
+
+      elements.slidesOutputBox.innerHTML = "";
+      const title = document.createElement("strong");
+      title.textContent = `Generated ${body.files.length} PowerPoint deck${
+        body.files.length === 1 ? "" : "s"
+      } cleanly:`;
+      elements.slidesOutputBox.appendChild(title);
+
+      body.files.forEach((f) => {
+        const line = document.createElement("div");
+        line.innerHTML = `<code>${f.filename}</code> (${f.slide_count} slides) &mdash; <code>${f.path}</code>`;
+        elements.slidesOutputBox.appendChild(line);
+      });
+      elements.slidesOutputBox.classList.remove("hidden");
+      showToast(`Generated ${body.files.map((f) => f.filename).join(", ")}`, "ok");
+    } catch (_err) {
+      setSlidesBanner(elements.slidesFeedback, "Could not reach /api/slides/generate.", "error");
+    } finally {
+      elements.btnSlidesGenerate.disabled = false;
+      elements.btnSlidesGenerate.textContent = "Generate .pptx Deck";
+    }
+  }
+
+  async function handlePdfUpload() {
+    const file = elements.slidesPdfFile.files && elements.slidesPdfFile.files[0];
+    if (!file) return;
+    setSlidesBanner(elements.slidesFeedback, "", "");
+
+    const formData = new FormData();
+    formData.append("file", file);
+
+    elements.btnSlidesUploadPdf.disabled = true;
+    elements.btnSlidesUploadPdf.textContent = "Parsing PDF...";
+    try {
+      const resp = await fetch("/api/slides/parse-pdf", {
+        method: "POST",
+        body: formData,
+      });
+      const body = await resp.json();
+      if (!resp.ok) {
+        setSlidesBanner(elements.slidesFeedback, body.detail || "Could not parse PDF.", "error");
+        return;
+      }
+      const stem = file.name.replace(/\.pdf$/i, "");
+      if (stem) {
+        elements.slidesDeckName.value = stem;
+      }
+      elements.slidesRawText.value = body.raw_text || "";
+      renderSlidePreview(body);
+      showToast(`Parsed ${file.name}`, "ok");
+    } catch (_err) {
+      setSlidesBanner(elements.slidesFeedback, "Network error uploading PDF.", "error");
+    } finally {
+      elements.slidesPdfFile.value = "";
+      elements.btnSlidesUploadPdf.disabled = false;
+      elements.btnSlidesUploadPdf.textContent = "Upload Bulletin PDF";
+    }
+  }
+
+  async function handleTemplateUpload() {
+    const file = elements.slidesTemplateFile.files && elements.slidesTemplateFile.files[0];
+    if (!file) return;
+    setSlidesBanner(elements.slidesFeedback, "", "");
+
+    const formData = new FormData();
+    formData.append("file", file);
+
+    elements.btnSlidesUploadTemplate.disabled = true;
+    try {
+      const resp = await fetch("/api/slides/templates/upload", {
+        method: "POST",
+        body: formData,
+      });
+      const body = await resp.json();
+      if (!resp.ok) {
+        setSlidesBanner(elements.slidesFeedback, body.detail || "Invalid .pptx template.", "error");
+        return;
+      }
+      await loadSlidesWorkspaceData();
+      elements.slidesTemplateSelect.value = body.path;
+      showToast(`Uploaded template: ${body.name}`, "ok");
+    } catch (_err) {
+      setSlidesBanner(elements.slidesFeedback, "Error uploading template.", "error");
+    } finally {
+      elements.slidesTemplateFile.value = "";
+      elements.btnSlidesUploadTemplate.disabled = false;
+    }
+  }
+
+  async function handleSaveSlideConfig(event) {
+    event.preventDefault();
+    setSlidesBanner(elements.slideConfigFeedback, "", "");
+
+    const payload = {
+      max_chars_text: Number(elements.slideCfgMaxChars.value),
+      light_color: elements.slideCfgLight.value,
+      muted_color: elements.slideCfgMuted.value,
+      accent_color_override: elements.slideCfgAccent.value.trim() || null,
+      title_font_min: Number(elements.slideCfgTitleMin.value),
+      title_font_max: Number(elements.slideCfgTitleMax.value),
+      point_font_min: Number(elements.slideCfgPointMin.value),
+      point_font_max: Number(elements.slideCfgPointMax.value),
+      verse_font_min: Number(elements.slideCfgVerseMin.value),
+      verse_font_max: Number(elements.slideCfgVerseMax.value),
+      confession_font_min: Number(elements.slideCfgConfMin.value),
+      confession_font_max: Number(elements.slideCfgConfMax.value),
+      selected_template: elements.slidesTemplateSelect.value || "",
+      split_decks: elements.slideCfgSplitDecks.checked,
+    };
+
+    elements.btnSaveSlideConfig.disabled = true;
+    try {
+      const resp = await fetch("/api/slides/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const body = await resp.json();
+      if (!resp.ok) {
+        const msg = Array.isArray(body.detail)
+          ? body.detail.map((entry) => entry.msg).join("; ")
+          : body.detail || "Could not save slide config.";
+        setSlidesBanner(elements.slideConfigFeedback, msg, "error");
+        return;
+      }
+      populateSlideConfigForm(body);
+      setSlidesBanner(elements.slideConfigFeedback, "Saved to /data/slide_config.json.", "success");
+      showToast("Slide config saved.", "ok");
+    } catch (_err) {
+      setSlidesBanner(elements.slideConfigFeedback, "Error saving slide config.", "error");
+    } finally {
+      elements.btnSaveSlideConfig.disabled = false;
+    }
+  }
+
+  async function handleSaveCorrections() {
+    setSlidesBanner(elements.slidesCorrectionsFeedback, "", "");
+    elements.btnSaveCorrections.disabled = true;
+    try {
+      const resp = await fetch("/api/slides/corrections", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ raw_text: elements.slidesCorrectionsText.value }),
+      });
+      const body = await resp.json();
+      if (!resp.ok) {
+        setSlidesBanner(elements.slidesCorrectionsFeedback, body.detail || "Could not save corrections.", "error");
+        return;
+      }
+      elements.slidesCorrectionsCount.textContent = `${body.rules.length} active rule${
+        body.rules.length === 1 ? "" : "s"
+      }`;
+      setSlidesBanner(
+        elements.slidesCorrectionsFeedback,
+        `Saved ${body.rules.length} rule${body.rules.length === 1 ? "" : "s"} to /data/corrections.txt.`,
+        "success"
+      );
+      showToast("Corrections saved.", "ok");
+    } catch (_err) {
+      setSlidesBanner(elements.slidesCorrectionsFeedback, "Error saving corrections.", "error");
+    } finally {
+      elements.btnSaveCorrections.disabled = false;
+    }
+  }
+
+  function clearSlidesWorkspace() {
+    elements.slidesRawText.value = "";
+    currentSlidesData = [];
+    elements.slidesPreviewCard.classList.add("hidden");
+    elements.slidesOutputBox.classList.add("hidden");
+    setSlidesBanner(elements.slidesFeedback, "", "");
+  }
+
   // --- Event Binding & Init ---
 
   function bindEvents() {
@@ -1750,6 +2331,26 @@
     });
     elements.btnSetlistAddRow.addEventListener("click", handleAddSetlistRow);
     elements.btnSetlistRun.addEventListener("click", handleRunSetlistBatch);
+
+    // Tab 4 IPHC Slides events
+    elements.btnSlidesUploadPdf.addEventListener("click", () => elements.slidesPdfFile.click());
+    elements.slidesPdfFile.addEventListener("change", handlePdfUpload);
+    elements.btnSlidesUploadTemplate.addEventListener("click", () => elements.slidesTemplateFile.click());
+    elements.slidesTemplateFile.addEventListener("change", handleTemplateUpload);
+    elements.btnSlidesSample.addEventListener("click", () => {
+      elements.slidesRawText.value = SAMPLE_SLIDES_TEXT;
+      handlePreviewSlides({ fromEditedSlides: false });
+    });
+    elements.btnSlidesClear.addEventListener("click", clearSlidesWorkspace);
+    elements.btnSlidesPreview.addEventListener("click", () =>
+      handlePreviewSlides({ fromEditedSlides: false })
+    );
+    elements.btnSlidesRecheck.addEventListener("click", () =>
+      handlePreviewSlides({ fromEditedSlides: true })
+    );
+    elements.btnSlidesGenerate.addEventListener("click", handleGenerateSlides);
+    elements.slideConfigForm.addEventListener("submit", handleSaveSlideConfig);
+    elements.btnSaveCorrections.addEventListener("click", handleSaveCorrections);
 
     elements.settingsModal.addEventListener("click", (event) => {
       if (event.target === elements.settingsModal) {
@@ -1797,6 +2398,7 @@
       // Retain safe default chips if initial settings fetch fails transiently.
     }
     await refreshVaultCount();
+    await loadSlidesWorkspaceData();
   }
 
   document.addEventListener("DOMContentLoaded", init);
