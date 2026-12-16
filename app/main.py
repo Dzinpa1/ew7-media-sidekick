@@ -13,7 +13,9 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.config import PROJECT_ROOT, ConfigManager
+from app.routers import media as media_router
 from app.routers import settings as settings_router
+from app.services.media_engine import MediaEngine, MediaEngineError
 
 logger = logging.getLogger(__name__)
 
@@ -43,10 +45,20 @@ def create_app(
 
     application = FastAPI(
         title="EasyWorship 7 Media Sidekick",
-        version="1.0.0-slice0",
+        version="1.0.0-slice1",
         lifespan=lifespan,
     )
     application.state.config_manager = manager
+    application.state.media_engine = MediaEngine(manager)
+
+    @application.exception_handler(MediaEngineError)
+    async def media_engine_exception_handler(
+        _request: Request, exc: MediaEngineError
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"detail": exc.message},
+        )
 
     @application.exception_handler(Exception)
     async def unhandled_exception_handler(
@@ -59,6 +71,7 @@ def create_app(
         )
 
     application.include_router(settings_router.router)
+    application.include_router(media_router.router)
     application.mount(
         "/static",
         StaticFiles(directory=str(resolved_static_dir)),

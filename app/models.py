@@ -54,3 +54,69 @@ class HealthResponse(BaseModel):
     deno_ok: bool
     active_videos_dir: str
     active_audio_dir: str
+
+
+class MediaSearchItem(BaseModel):
+    """Single YouTube search result returned by /api/media/search."""
+
+    id: str = ""
+    title: str
+    channel: str = ""
+    duration: int | None = None
+    duration_text: str = "--:--"
+    thumbnail: str | None = None
+    url: str
+
+
+class MediaSearchResponse(BaseModel):
+    """Top-5 YouTube search response."""
+
+    query: str
+    results: list[MediaSearchItem]
+
+
+class MediaInspectRequest(BaseModel):
+    """Request body for single-URL metadata inspection."""
+
+    url: str = Field(min_length=1)
+
+
+class MediaInspectResponse(BaseModel):
+    """Metadata returned by /api/media/inspect."""
+
+    title: str
+    channel: str = ""
+    duration: int | None = None
+    duration_text: str = "--:--"
+    thumbnail: str | None = None
+    url: str
+    sanitized_filename: str
+
+
+class MediaDownloadRequest(BaseModel):
+    """Request body to enqueue an atomic media download job."""
+
+    url: str = Field(min_length=1)
+    preset: Literal["720p", "1080p", "mp3"] = "720p"
+    start_time: str | None = None
+    end_time: str | None = None
+    loudnorm: bool | None = None
+    title_override: str | None = None
+
+
+class MediaDownloadStartResponse(BaseModel):
+    """Response returned immediately when a download job starts."""
+
+    job_id: str
+    status: str
+
+
+class MediaProgressEvent(BaseModel):
+    """SSE payload emitted by /api/media/progress/{job_id}."""
+
+    status: str
+    percent: float = 0.0
+    speed: str = ""
+    filename: str | None = None
+    error: str | None = None
+

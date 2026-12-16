@@ -1,6 +1,6 @@
 # EasyWorship 7 Media Sidekick — Build Progress & Quality-Gate Log
 
-**Current Phase:** Slice 0 Verified → Awaiting Architect Approval for Slice 1
+**Current Phase:** Slice 1 Verified → Awaiting Architect Approval for Slice 2
 
 **Last Updated:** 2026-12-16
 
@@ -32,15 +32,17 @@
 
   * \[x\] Build dark-mode booth 3-tab UI shell (`static/index.html`, `static/styles.css`, `static/app.js`) with zero external CDNs, live header health badges (yellow `DEV MODE`, green `EW7 Ready`, red `Folder Error`, `yt-dlp`, `FFmpeg`, `Deno`), and Settings modal.
 
-* \[ \] **Slice 1: Video & Audio Dropper (Core Media Engine)**
+* \[x\] **Slice 1: Video & Audio Dropper (Core Media Engine)**
 
-  * Integrate portable `./bin/yt-dlp.exe` and `./bin/ffmpeg.exe`.
+  * \[x\] Fixed Slice 0 tab visibility (`[hidden] { display: none !important; }`) and added persistent Light/Dark theme toggle in header.
 
-  * Build `/api/media/search` (`ytsearch5`) and `/api/media/inspect`.
+  * \[x\] Integrated portable `./bin/yt-dlp.exe`, `./bin/ffmpeg.exe`, `./bin/ffprobe.exe`, and `./bin/deno.exe` (`--ffmpeg-location ./bin`, `--js-runtimes deno:./bin/deno.exe`, UTF-8 decoding, `CREATE_NO_WINDOW`).
 
-  * Build `/api/media/download` with H.264/AAC enforcement, optional `Start`/`End` trim, `loudnorm` audio leveling, filename sanitization, and atomic `/temp` → EW7 folder move.
+  * \[x\] Built `/api/media/search` (`ytsearch5` with `thumbnails[-1]` fallback) and `/api/media/inspect`.
 
-  * Wire SSE live progress bar in Tab 2.
+  * \[x\] Built `/api/media/download` & SSE `/api/media/progress/{job_id}` with H.264/AAC enforcement (fast `-c:v copy` path when already H.264 & untrimmed; `libx264 -preset veryfast -crf 23 -pix_fmt yuv420p` when re-encoding), optional `Start`/`End` trim, `loudnorm` audio leveling, strict Windows filename sanitization, collision-safe `Title (2).mp4` atomic move, and guaranteed `/temp/<job_id>/` + `.ew7tmp` cleanup.
+
+  * \[x\] Wired full Tab 2 dual-input UI (URL auto-detect vs YouTube search cards, preset/trim/loudnorm controls, live SSE progress bar).
 
 * \[ \] **Slice 2: Smart Lyrics Rescue & Offline SQLite Vault**
 
@@ -139,4 +141,56 @@ tests/test_config.py::test_cleanup_stale_temp_removes_old_and_keeps_recent PASSE
 tests/test_config.py::test_app_settings_rejects_invalid_values PASSED    [100%]
 
 ======================== 17 passed, 1 warning in 3.02s ========================
+```
+
+### Slice 1 — Verified (2026-12-16)
+* **Live HTTP Check (`http://127.0.0.1:8000`):** `/` (`200`), `/static/styles.css` (`200`), `/static/app.js` (`200`), `/api/health` (`200`, all checks `true`), `/api/media/search?q=` (`400`), `/api/media/inspect` invalid URL (`422`), `/api/media/progress/missing` (`404`).
+* **Offline & JS Hygiene:** Zero external CSS/JS CDN links in `/static`; `.\bin\deno.exe check static\app.js` passed (`OK`); `./temp/` empty (`0` items).
+* **Exact `pytest` Output (`.venv\Scripts\pytest.exe -v`):**
+```text
+============================= test session starts =============================
+platform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0 -- C:\Projects\EW7-Sidekick\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Projects\EW7-Sidekick
+configfile: pytest.ini
+testpaths: tests
+plugins: anyio-4.16.0
+collecting ... collected 34 items
+
+tests/test_api_health_settings.py::test_health_endpoint_in_dev_mode_with_binaries PASSED [  2%]
+tests/test_api_health_settings.py::test_health_endpoint_reports_missing_binaries PASSED [  5%]
+tests/test_api_health_settings.py::test_settings_get_and_post_persists_and_toggles_dev_mode PASSED [  8%]
+tests/test_api_health_settings.py::test_settings_post_invalid_payload_returns_422_json PASSED [ 11%]
+tests/test_api_health_settings.py::test_get_bind_host_respects_lan_bind_setting PASSED [ 14%]
+tests/test_api_health_settings.py::test_ui_shell_serves_locally_with_zero_external_cdns PASSED [ 17%]
+tests/test_api_health_settings.py::test_no_hardcoded_personal_user_paths_in_app_or_static PASSED [ 20%]
+tests/test_api_media.py::test_media_search_returns_top_results_with_thumbnail_fallback PASSED [ 23%]
+tests/test_api_media.py::test_media_search_empty_query_and_missing_binaries PASSED [ 26%]
+tests/test_api_media.py::test_media_inspect_valid_and_invalid_urls PASSED [ 29%]
+tests/test_api_media.py::test_media_download_and_sse_progress_stream_success PASSED [ 32%]
+tests/test_api_media.py::test_media_download_validation_and_unknown_job_404 PASSED [ 35%]
+tests/test_config.py::test_load_settings_creates_default_config PASSED   [ 38%]
+tests/test_config.py::test_save_and_reload_settings_persists PASSED      [ 41%]
+tests/test_config.py::test_dev_mode_fallback_creates_data_dev_ew7_folders PASSED [ 44%]
+tests/test_config.py::test_real_ew7_folders_disable_dev_mode PASSED      [ 47%]
+tests/test_config.py::test_partial_missing_folder_triggers_dev_mode_for_missing_only PASSED [ 50%]
+tests/test_config.py::test_corrupt_config_recovers_safely PASSED         [ 52%]
+tests/test_config.py::test_check_binaries_detects_yt_dlp_ffmpeg_and_deno PASSED [ 55%]
+tests/test_config.py::test_unwritable_resolved_folder_reports_folder_error PASSED [ 58%]
+tests/test_config.py::test_cleanup_stale_temp_removes_old_and_keeps_recent PASSED [ 61%]
+tests/test_config.py::test_app_settings_rejects_invalid_values PASSED    [ 64%]
+tests/test_media_engine.py::test_sanitize_filename_strips_all_windows_illegal_chars PASSED [ 67%]
+tests/test_media_engine.py::test_sanitize_filename_preserves_ghanaian_utf8_and_caps_120 PASSED [ 70%]
+tests/test_media_engine.py::test_sanitize_filename_guards_reserved_windows_names_and_empty PASSED [ 73%]
+tests/test_media_engine.py::test_validate_media_url_accepts_http_and_rejects_invalid PASSED [ 76%]
+tests/test_media_engine.py::test_parse_timestamp_and_trim_range PASSED   [ 79%]
+tests/test_media_engine.py::test_extract_thumbnail_falls_back_to_last_thumbnails_entry PASSED [ 82%]
+tests/test_media_engine.py::test_build_ytdlp_download_command_uses_portable_bin_and_h264_aac PASSED [ 85%]
+tests/test_media_engine.py::test_build_ffmpeg_command_fast_copy_and_reencode_paths PASSED [ 88%]
+tests/test_media_engine.py::test_collision_safe_atomic_deliver_never_overwrites PASSED [ 91%]
+tests/test_media_engine.py::test_cross_drive_atomic_deliver_and_cleanup_on_error PASSED [ 94%]
+tests/test_media_engine.py::test_pipeline_success_moves_atomically_and_cleans_temp PASSED [ 97%]
+tests/test_media_engine.py::test_pipeline_failure_cleans_temp_and_leaves_ew7_clean PASSED [100%]
+
+======================== 34 passed, 1 warning in 3.45s ========================
 ```

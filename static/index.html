@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -45,6 +45,23 @@
         </div>
 
         <div class="header-actions">
+          <button type="button" class="btn btn-ghost" id="btn-theme-toggle" aria-pressed="false" title="Switch between Dark and Light theme">
+            <svg class="icon-sun hidden" id="icon-theme-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="5"></circle>
+              <line x1="12" y1="1" x2="12" y2="3"></line>
+              <line x1="12" y1="21" x2="12" y2="23"></line>
+              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+              <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+              <line x1="1" y1="12" x2="3" y2="12"></line>
+              <line x1="21" y1="12" x2="23" y2="12"></line>
+              <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+              <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+            </svg>
+            <svg class="icon-moon" id="icon-theme-moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+            </svg>
+            <span id="theme-toggle-label">Light</span>
+          </button>
           <button type="button" class="btn btn-ghost btn-icon" id="btn-refresh-health" title="Refresh system health" aria-label="Refresh system health">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="23 4 23 10 17 10"></polyline>
@@ -131,27 +148,118 @@
         <div class="panel-header">
           <div>
             <h2>Video &amp; Audio Dropper</h2>
-            <p class="panel-desc">Download H.264/AAC videos or MP3 audio directly into EasyWorship watched folders via atomic staging.</p>
+            <p class="panel-desc">Paste a direct media URL or search YouTube in-app. Files are processed in <code>/temp</code> and dropped atomically into EasyWorship 7.</p>
           </div>
-          <span class="slice-pill">Scheduled: Slice 1</span>
+          <span class="slice-pill slice-pill-ready">Active Module</span>
         </div>
 
+        <!-- Dual Search / URL Input + Preset Controls -->
         <div class="shell-card">
-          <div class="shell-row">
-            <input type="text" class="input" placeholder="Paste a direct video link or type a YouTube search query..." disabled />
-            <button type="button" class="btn btn-primary" disabled>Search / Inspect</button>
+          <form id="media-search-form" class="media-search-form" novalidate>
+            <div class="shell-row">
+              <input
+                type="text"
+                class="input"
+                id="media-query-input"
+                placeholder="Paste a video URL or type a YouTube search query (e.g. Way Maker Sinach lyric video)..."
+                autocomplete="off"
+                required
+              />
+              <button type="submit" class="btn btn-primary" id="btn-media-lookup">Search YouTube</button>
+            </div>
+            <div class="media-mode-row">
+              <span class="mode-pill" id="media-input-mode">Search Mode &#x2022; Top 5 YouTube results</span>
+              <span class="mode-hint">Tip: Pasting a direct link switches automatically to URL Inspect.</span>
+            </div>
+          </form>
+
+          <!-- Preset, Trim & Audio Level Controls -->
+          <div class="media-controls-grid">
+            <label class="field">
+              <span>Output Preset</span>
+              <select class="input" id="media-preset">
+                <option value="720p">720p Live Rescue (MP4 &#x2022; H.264/AAC)</option>
+                <option value="1080p">1080p Prep (MP4 &#x2022; H.264/AAC)</option>
+                <option value="mp3">Audio Only (MP3 &#x2022; Resources\Audio)</option>
+              </select>
+            </label>
+
+            <label class="field">
+              <span>Trim Start (optional)</span>
+              <input type="text" class="input" id="media-start" placeholder="MM:SS (e.g. 00:15)" autocomplete="off" />
+            </label>
+
+            <label class="field">
+              <span>Trim End (optional)</span>
+              <input type="text" class="input" id="media-end" placeholder="MM:SS (e.g. 04:30)" autocomplete="off" />
+            </label>
+
+            <div class="field field-checkbox">
+              <span>Audio Leveling</span>
+              <label class="inline-toggle">
+                <input type="checkbox" id="media-loudnorm" checked />
+                <span>Level Audio (<code>loudnorm</code>)</span>
+              </label>
+            </div>
           </div>
+
           <div class="hygiene-preview">
             <span class="chip" id="chip-video-preset">Default Preset: 720p Live Rescue (MP4)</span>
             <span class="chip" id="chip-loudnorm">Level Audio (loudnorm): ON</span>
             <span class="chip">Codec Lock: H.264 + AAC</span>
             <span class="chip">Atomic Move: /temp &#x2192; EW7</span>
           </div>
-          <div class="placeholder-box">
-            <h3>Search Results &amp; Live Progress Queue</h3>
-            <p>Top 5 search thumbnails, optional <code>MM:SS</code> Start/End trim controls, and real-time Server-Sent Events progress will appear here in Slice 1.</p>
+
+          <div class="form-feedback hidden" id="media-error" role="alert"></div>
+        </div>
+
+        <!-- Live SSE Progress Card -->
+        <div class="shell-card progress-card hidden" id="media-progress-card" aria-live="polite">
+          <div class="progress-header">
+            <div>
+              <span class="progress-status" id="media-progress-status">Searching...</span>
+              <div class="progress-subtitle" id="media-progress-title">Preparing media job...</div>
+            </div>
+            <div class="progress-metrics">
+              <span id="media-progress-percent">0%</span>
+              <span class="progress-speed" id="media-progress-speed"></span>
+            </div>
+          </div>
+          <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="media-progress-track">
+            <div class="progress-fill" id="media-progress-fill"></div>
+          </div>
+          <div class="progress-result hidden" id="media-progress-result"></div>
+        </div>
+
+        <!-- Selected / Inspected Media Preview -->
+        <div class="shell-card selected-media-card hidden" id="media-selected-card">
+          <div class="selected-media-layout">
+            <div class="media-thumb-wrap selected-thumb">
+              <img id="selected-media-thumb" alt="Selected media thumbnail" class="media-thumb hidden" />
+              <div class="thumb-fallback" id="selected-media-thumb-fallback" aria-hidden="true">MEDIA</div>
+              <span class="duration-tag" id="selected-media-duration">--:--</span>
+            </div>
+            <div class="selected-media-info">
+              <span class="selected-eyebrow">Ready to Drop</span>
+              <h3 id="selected-media-title">-</h3>
+              <p class="media-meta" id="selected-media-channel"></p>
+              <p class="media-filename-preview">Filename: <code id="selected-media-filename">-</code></p>
+              <div class="selected-media-actions">
+                <button type="button" class="btn btn-primary" id="btn-media-drop">Drop to EasyWorship</button>
+                <button type="button" class="btn btn-ghost" id="btn-media-clear">Clear Selection</button>
+              </div>
+            </div>
           </div>
         </div>
+
+        <!-- Top 5 YouTube Search Results -->
+        <section class="shell-card hidden" id="media-results-section" aria-label="YouTube search results">
+          <div class="results-header">
+            <h3>Search Results</h3>
+            <span class="results-count" id="media-results-count">0 results</span>
+          </div>
+          <div class="results-grid" id="media-results-grid"></div>
+        </section>
       </section>
 
       <!-- Tab 3: Setlist Prep -->

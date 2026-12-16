@@ -1,0 +1,757 @@
+"""Core Media Engine: portable yt-dlp/FFmpeg/Deno orchestration and atomic EW7 delivery."""
+
+from __future__ import annotations
+
+import errno
+import json
+import logging
+import os
+import re
+import shutil
+import subprocess
+import threading
+import uuid
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Literal
+from urllib.parse import urlparse
+
+from app.config import ConfigManager
+from app.models import (
+    MediaDownloadRequest,
+    MediaInspectResponse,
+    MediaProgressEvent,
+    MediaSearchItem,
+)
+
+logger = logging.getLogger(__name__)
+
+PresetType = Literal["720p", "1080p", "mp3"]
+
+WINDOWS_ILLEGAL_RE = re.compile(r'[\\/:*?"<>|\x00-\x1f\x7f]+')
+WHITESPACE_RE = re.compile(r"\s+")
+TIMESTAMP_RE = re.compile(r"^(?:(\d{1,2}):)?(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?$")
+PERCENT_RE = re.compile(r"(\d+(?:\.\d+)?)%")
+
+RESERVED_WINDOWS_NAMES = {
+    "CON",
+    "PRN",
+    "AUX",
+    "NUL",
+    *(f"COM{i}" for i in range(1, 10)),
+    *(f"LPT{i}" for i in range(1, 10)),
+}
+
+CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+
+class MediaEngineError(Exception):
+    """Structured error raised by MediaEngine operations."""
+
+    def __init__(self, message: str, status_code: int = 400) -> None:
+        super().__init__(message)
+        self.message = message
+        self.status_code = status_code
+
+
+def sanitize_filename(title: str, max_len: int = 120) -> str:
+    """Strip Windows illegal filename chars, trim trailing dots/spaces, cap at max_len."""
+    cleaned = WINDOWS_ILLEGAL_RE.sub("", title or "")
+    cleaned = WHITESPACE_RE.sub(" ", cleaned).strip(" .")
+
+    if len(cleaned) > max_len:
+        cleaned = cleaned[:max_len].rstrip(" .")
+
+    if not cleaned:
+        return "media_download"
+
+    if cleaned.upper() in RESERVED_WINDOWS_NAMES:
+        cleaned = f"{cleaned}_media"
+        if len(cleaned) > max_len:
+            cleaned = cleaned[:max_len].rstrip(" .")
+
+    return cleaned
+
+
+def validate_media_url(url: str) -> str:
+    """Validate that a user-supplied URL uses http(s) with a valid host."""
+    cleaned = (url or "").strip()
+    if not cleaned or any(ch.isspace() for ch in cleaned):
+        raise MediaEngineError("Please enter a valid http:// or https:// media URL.", 422)
+
+    parsed = urlparse(cleaned)
+    if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc:
+        raise MediaEngineError("URL must start with http:// or https:// and include a valid host.", 422)
+
+    host = parsed.hostname or ""
+    if not host or ("." not in host and host != "localhost"):
+        raise MediaEngineError("URL host appears invalid.", 422)
+
+    return cleaned
+
+
+def parse_timestamp(value: str | None) -> float | None:
+    """Parse MM:SS or HH:MM:SS (with optional ms) into total seconds."""
+    if value is None:
+        return None
+    cleaned = value.strip()
+    if not cleaned:
+        return None
+
+    match = TIMESTAMP_RE.match(cleaned)
+    if not match:
+        raise MediaEngineError(
+            f"Invalid timestamp '{cleaned}'. Use MM:SS or HH:MM:SS (e.g. 01:30).",
+            422,
+        )
+
+    hours_str, minutes_str, seconds_str, frac_str = match.groups()
+    hours = int(hours_str) if hours_str is not None else 0
+    minutes = int(minutes_str)
+    seconds = int(seconds_str)
+    fraction = float(f"0.{frac_str}") if frac_str else 0.0
+
+    if seconds >= 60:
+        raise MediaEngineError(
+            f"Invalid timestamp '{cleaned}': seconds must be between 00 and 59.",
+            422,
+        )
+    if hours_str is not None and minutes >= 60:
+        raise MediaEngineError(
+            f"Invalid timestamp '{cleaned}': minutes must be between 00 and 59 when hours are specified.",
+            422,
+        )
+
+    return hours * 3600 + minutes * 60 + seconds + fraction
+
+
+def validate_trim_range(start_time: str | None, end_time: str | None) -> tuple[float | None, float | None]:
+    """Validate optional Start/End timestamps and ensure End > Start."""
+    start_sec = parse_timestamp(start_time)
+    end_sec = parse_timestamp(end_time)
+    if start_sec is not None and end_sec is not None and end_sec <= start_sec:
+        raise MediaEngineError("End timestamp must be greater than Start timestamp.", 422)
+    return start_sec, end_sec
+
+
+def format_ffmpeg_timestamp(seconds: float) -> str:
+    """Format seconds into HH:MM:SS (or HH:MM:SS.mmm when fractional)."""
+    whole = int(seconds)
+    frac = round(seconds - whole, 3)
+    if frac >= 1.0:
+        whole += 1
+        frac = 0.0
+    hours, rem = divmod(whole, 3600)
+    minutes, secs = divmod(rem, 60)
+    if frac > 0:
+        ms = int(round(frac * 1000))
+        return f"{hours:02d}:{minutes:02d}:{secs:02d}.{ms:03d}"
+    return f"{hours:02d}:{minutes:02d}:{secs:02d}"
+
+
+def format_duration(seconds: int | float | None) -> str:
+    """Format duration seconds into human-readable M:SS or H:MM:SS."""
+    if seconds is None:
+        return "--:--"
+    try:
+        total = int(round(float(seconds)))
+    except (TypeError, ValueError):
+        return "--:--"
+    if total < 0:
+        return "--:--"
+    hours, rem = divmod(total, 3600)
+    minutes, secs = divmod(rem, 60)
+    if hours > 0:
+        return f"{hours}:{minutes:02d}:{secs:02d}"
+    return f"{minutes}:{secs:02d}"
+
+
+def extract_thumbnail(entry: dict[str, Any]) -> str | None:
+    """Return top-level thumbnail, falling back to the last entry in thumbnails."""
+    thumb = entry.get("thumbnail")
+    if isinstance(thumb, str) and thumb.strip():
+        return thumb.strip()
+
+    thumbnails = entry.get("thumbnails")
+    if isinstance(thumbnails, list):
+        for item in reversed(thumbnails):
+            if isinstance(item, dict):
+                url = item.get("url")
+                if isinstance(url, str) and url.strip():
+                    return url.strip()
+    return None
+
+
+def resolve_unique_destination(
+    target_dir: Path, base_name: str, ext: str, max_base_len: int = 120
+) -> Path:
+    """Return a collision-safe destination path (Title.mp4 -> Title (2).mp4)."""
+    clean_base = sanitize_filename(base_name, max_len=max_base_len)
+    candidate = target_dir / f"{clean_base}{ext}"
+    if not candidate.exists():
+        return candidate
+
+    counter = 2
+    while True:
+        suffix = f" ({counter})"
+        trimmed = clean_base[: max(1, max_base_len - len(suffix))].rstrip(" .")
+        candidate = target_dir / f"{trimmed}{suffix}{ext}"
+        if not candidate.exists():
+            return candidate
+        counter += 1
+
+
+def atomic_deliver(src: Path, dest_dir: Path, base_name: str, ext: str) -> Path:
+    """Atomically deliver staged file into EW7 folder without overwriting locked files."""
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    dest = resolve_unique_destination(dest_dir, base_name, ext)
+
+    try:
+        os.replace(src, dest)
+        return dest
+    except OSError as exc:
+        if exc.errno != errno.EXDEV:
+            raise
+
+    # Cross-drive atomic fallback: copy to hidden non-media .ew7tmp then os.replace
+    staging = dest_dir / f".{dest.stem}.{uuid.uuid4().hex[:8]}.ew7tmp"
+    try:
+        shutil.copy2(src, staging)
+        os.replace(staging, dest)
+        if src.exists():
+            try:
+                src.unlink()
+            except OSError:
+                pass
+        return dest
+    finally:
+        if staging.exists():
+            try:
+                staging.unlink()
+            except OSError:
+                pass
+
+
+def build_ytdlp_base_args(bin_dir: Path) -> list[str]:
+    """Construct portable yt-dlp base arguments with explicit ffmpeg and deno paths."""
+    yt_dlp = bin_dir / "yt-dlp.exe"
+    deno = bin_dir / "deno.exe"
+    return [
+        str(yt_dlp),
+        "--ffmpeg-location",
+        str(bin_dir),
+        "--js-runtimes",
+        f"deno:{deno}",
+    ]
+
+
+def build_ytdlp_download_command(
+    bin_dir: Path,
+    url: str,
+    preset: PresetType,
+    output_template: Path,
+) -> list[str]:
+    """Build yt-dlp download command enforcing H.264/AAC preference for EW7."""
+    cmd = [
+        *build_ytdlp_base_args(bin_dir),
+        "--no-playlist",
+        "--newline",
+        "--progress-template",
+        "download:EW7PROG|%(progress._percent_str)s|%(progress._speed_str)s",
+        "--no-warnings",
+        "-o",
+        str(output_template),
+    ]
+
+    if preset == "720p":
+        cmd.extend(
+            [
+                "-f",
+                (
+                    "bestvideo[height<=720][vcodec^=avc1]+bestaudio[acodec^=mp4a]/"
+                    "best[height<=720][vcodec^=avc1]/"
+                    "bestvideo[height<=720]+bestaudio/"
+                    "best[height<=720]/best"
+                ),
+                "--merge-output-format",
+                "mp4",
+            ]
+        )
+    elif preset == "1080p":
+        cmd.extend(
+            [
+                "-f",
+                (
+                    "bestvideo[height<=1080][vcodec^=avc1]+bestaudio[acodec^=mp4a]/"
+                    "best[height<=1080][vcodec^=avc1]/"
+                    "bestvideo[height<=1080]+bestaudio/"
+                    "best[height<=1080]/best"
+                ),
+                "--merge-output-format",
+                "mp4",
+            ]
+        )
+    else:  # mp3
+        cmd.extend(["-f", "bestaudio/best"])
+
+    cmd.append(url)
+    return cmd
+
+
+def build_ffmpeg_command(
+    bin_dir: Path,
+    input_path: Path,
+    output_path: Path,
+    preset: PresetType,
+    *,
+    video_codec: str | None = None,
+    audio_codec: str | None = None,
+    start_sec: float | None = None,
+    end_sec: float | None = None,
+    loudnorm: bool = True,
+) -> list[str]:
+    """Build FFmpeg optimization command with fast H.264 copy path and EW7 codec guarantees."""
+    ffmpeg = bin_dir / "ffmpeg.exe"
+    cmd: list[str] = [str(ffmpeg), "-y", "-hide_banner", "-loglevel", "error"]
+
+    if start_sec is not None:
+        cmd.extend(["-ss", format_ffmpeg_timestamp(start_sec)])
+
+    cmd.extend(["-i", str(input_path)])
+
+    if end_sec is not None:
+        duration = end_sec - (start_sec or 0.0)
+        cmd.extend(["-t", format_ffmpeg_timestamp(duration)])
+
+    if preset == "mp3":
+        cmd.append("-vn")
+        if loudnorm:
+            cmd.extend(["-af", "loudnorm=I=-16:TP=-1.5:LRA=11"])
+        cmd.extend(["-c:a", "libmp3lame", "-q:a", "2", str(output_path)])
+        return cmd
+
+    has_trim = start_sec is not None or end_sec is not None
+    is_h264 = (video_codec or "").lower() == "h264"
+    is_aac = (audio_codec or "").lower() == "aac"
+
+    if is_h264 and not has_trim:
+        cmd.extend(["-c:v", "copy"])
+    else:
+        cmd.extend(
+            [
+                "-c:v",
+                "libx264",
+                "-preset",
+                "veryfast",
+                "-crf",
+                "23",
+                "-pix_fmt",
+                "yuv420p",
+            ]
+        )
+
+    if loudnorm:
+        cmd.extend(["-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-c:a", "aac", "-b:a", "192k"])
+    elif is_aac and not has_trim:
+        cmd.extend(["-c:a", "copy"])
+    else:
+        cmd.extend(["-c:a", "aac", "-b:a", "192k"])
+
+    cmd.extend(["-movflags", "+faststart", str(output_path)])
+    return cmd
+
+
+@dataclass
+class JobState:
+    """Thread-safe state container for a background media download job."""
+
+    job_id: str
+    event: MediaProgressEvent = field(
+        default_factory=lambda: MediaProgressEvent(status="Searching", percent=0.0)
+    )
+    history: list[MediaProgressEvent] = field(default_factory=list)
+    done: bool = False
+    version: int = 0
+    condition: threading.Condition = field(default_factory=threading.Condition)
+
+    def push(
+        self,
+        status: str,
+        *,
+        percent: float | None = None,
+        speed: str = "",
+        filename: str | None = None,
+        error: str | None = None,
+        done: bool = False,
+    ) -> None:
+        with self.condition:
+            next_percent = self.event.percent if percent is None else percent
+            evt = MediaProgressEvent(
+                status=status,
+                percent=round(max(0.0, min(100.0, float(next_percent))), 1),
+                speed=speed,
+                filename=filename,
+                error=error,
+            )
+            self.event = evt
+            self.history.append(evt)
+            self.done = done
+            self.version += 1
+            self.condition.notify_all()
+
+
+class MediaEngine:
+    """Handles YouTube search, URL inspection, and background atomic download jobs."""
+
+    def __init__(self, config_manager: ConfigManager) -> None:
+        self.config_manager = config_manager
+        self._jobs: dict[str, JobState] = {}
+        self._jobs_lock = threading.Lock()
+
+    def _require_binaries(self, *, need_ffmpeg: bool = False, need_ffprobe: bool = False) -> None:
+        bin_dir = self.config_manager.bin_dir
+        missing: list[str] = []
+        if not (bin_dir / "yt-dlp.exe").is_file():
+            missing.append("yt-dlp.exe")
+        if not (bin_dir / "deno.exe").is_file():
+            missing.append("deno.exe")
+        if need_ffmpeg and not (bin_dir / "ffmpeg.exe").is_file():
+            missing.append("ffmpeg.exe")
+        if need_ffprobe and not (bin_dir / "ffprobe.exe").is_file():
+            missing.append("ffprobe.exe")
+        if missing:
+            raise MediaEngineError(
+                f"Missing required portable binary in /bin: {', '.join(missing)}.",
+                status_code=503,
+            )
+
+    @staticmethod
+    def _subprocess_env() -> dict[str, str]:
+        env = os.environ.copy()
+        env["PYTHONUTF8"] = "1"
+        env["PYTHONIOENCODING"] = "utf-8"
+        return env
+
+    def _run_subprocess(self, cmd: list[str], *, timeout: int = 60) -> subprocess.CompletedProcess[str]:
+        try:
+            return subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=timeout,
+                creationflags=CREATE_NO_WINDOW,
+                env=self._subprocess_env(),
+                check=False,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise MediaEngineError("Media tool timed out while processing the request.", 504) from exc
+        except OSError as exc:
+            raise MediaEngineError(f"Failed to launch media tool: {exc}", 500) from exc
+
+    def search_youtube(self, query: str, limit: int = 5) -> list[MediaSearchItem]:
+        """Search YouTube via portable yt-dlp ytsearch5 and return top results."""
+        cleaned_query = (query or "").strip()
+        if not cleaned_query:
+            raise MediaEngineError("Search query must not be empty.", 400)
+
+        self._require_binaries()
+        cmd = [
+            *build_ytdlp_base_args(self.config_manager.bin_dir),
+            "--flat-playlist",
+            "--dump-json",
+            "--no-warnings",
+            f"ytsearch{limit}:{cleaned_query}",
+        ]
+        result = self._run_subprocess(cmd, timeout=45)
+        if result.returncode != 0 and not result.stdout.strip():
+            err_msg = (result.stderr or "").strip().splitlines()
+            detail = err_msg[-1] if err_msg else "YouTube search failed."
+            raise MediaEngineError(detail, 400)
+
+        items: list[MediaSearchItem] = []
+        for line in result.stdout.splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                entry = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+
+            vid_id = str(entry.get("id") or "")
+            raw_url = entry.get("webpage_url") or entry.get("url") or ""
+            if raw_url and not str(raw_url).startswith(("http://", "https://")) and vid_id:
+                video_url = f"https://www.youtube.com/watch?v={vid_id}"
+            elif raw_url:
+                video_url = str(raw_url)
+            elif vid_id:
+                video_url = f"https://www.youtube.com/watch?v={vid_id}"
+            else:
+                continue
+
+            duration_val = entry.get("duration")
+            duration_int = int(round(duration_val)) if isinstance(duration_val, (int, float)) else None
+
+            items.append(
+                MediaSearchItem(
+                    id=vid_id,
+                    title=str(entry.get("title") or "Untitled Video"),
+                    channel=str(entry.get("channel") or entry.get("uploader") or ""),
+                    duration=duration_int,
+                    duration_text=format_duration(duration_int),
+                    thumbnail=extract_thumbnail(entry),
+                    url=video_url,
+                )
+            )
+            if len(items) >= limit:
+                break
+
+        return items
+
+    def inspect_url(self, url: str) -> MediaInspectResponse:
+        """Inspect a single media URL via portable yt-dlp without downloading."""
+        valid_url = validate_media_url(url)
+        self._require_binaries()
+
+        cmd = [
+            *build_ytdlp_base_args(self.config_manager.bin_dir),
+            "--no-playlist",
+            "--dump-single-json",
+            "--skip-download",
+            "--no-warnings",
+            valid_url,
+        ]
+        result = self._run_subprocess(cmd, timeout=45)
+        if result.returncode != 0 or not result.stdout.strip():
+            err_lines = (result.stderr or "").strip().splitlines()
+            detail = err_lines[-1] if err_lines else "Could not inspect the provided URL."
+            raise MediaEngineError(detail, 400)
+
+        try:
+            data = json.loads(result.stdout)
+        except json.JSONDecodeError as exc:
+            raise MediaEngineError("Media metadata response could not be parsed.", 400) from exc
+
+        title = str(data.get("title") or "Untitled Media")
+        duration_val = data.get("duration")
+        duration_int = int(round(duration_val)) if isinstance(duration_val, (int, float)) else None
+
+        return MediaInspectResponse(
+            title=title,
+            channel=str(data.get("channel") or data.get("uploader") or ""),
+            duration=duration_int,
+            duration_text=format_duration(duration_int),
+            thumbnail=extract_thumbnail(data),
+            url=str(data.get("webpage_url") or valid_url),
+            sanitized_filename=sanitize_filename(title),
+        )
+
+    def probe_codecs(self, media_path: Path) -> tuple[str | None, str | None]:
+        """Inspect video and audio codecs via portable ./bin/ffprobe.exe."""
+        ffprobe = self.config_manager.bin_dir / "ffprobe.exe"
+        if not ffprobe.is_file():
+            return None, None
+
+        cmd = [
+            str(ffprobe),
+            "-v",
+            "error",
+            "-show_entries",
+            "stream=codec_type,codec_name",
+            "-of",
+            "json",
+            str(media_path),
+        ]
+        result = self._run_subprocess(cmd, timeout=20)
+        if result.returncode != 0 or not result.stdout.strip():
+            return None, None
+
+        try:
+            parsed = json.loads(result.stdout)
+        except json.JSONDecodeError:
+            return None, None
+
+        vcodec: str | None = None
+        acodec: str | None = None
+        for stream in parsed.get("streams", []):
+            ctype = stream.get("codec_type")
+            cname = stream.get("codec_name")
+            if ctype == "video" and not vcodec and isinstance(cname, str):
+                vcodec = cname.lower()
+            elif ctype == "audio" and not acodec and isinstance(cname, str):
+                acodec = cname.lower()
+        return vcodec, acodec
+
+    def get_job(self, job_id: str) -> JobState | None:
+        with self._jobs_lock:
+            return self._jobs.get(job_id)
+
+    def start_download_job(self, request: MediaDownloadRequest) -> JobState:
+        """Validate request, register job, and start background atomic pipeline thread."""
+        valid_url = validate_media_url(request.url)
+        start_sec, end_sec = validate_trim_range(request.start_time, request.end_time)
+        self._require_binaries(need_ffmpeg=True)
+
+        settings = self.config_manager.load_settings()
+        use_loudnorm = settings.default_loudnorm if request.loudnorm is None else request.loudnorm
+
+        job_id = uuid.uuid4().hex[:12]
+        job = JobState(job_id=job_id)
+        job.push("Searching", percent=0.0)
+
+        with self._jobs_lock:
+            self._jobs[job_id] = job
+
+        worker = threading.Thread(
+            target=self._run_download_pipeline,
+            kwargs={
+                "job": job,
+                "url": valid_url,
+                "preset": request.preset,
+                "start_sec": start_sec,
+                "end_sec": end_sec,
+                "loudnorm": use_loudnorm,
+                "title_override": request.title_override,
+            },
+            daemon=True,
+            name=f"media-job-{job_id}",
+        )
+        worker.start()
+        return job
+
+    def _run_download_pipeline(
+        self,
+        *,
+        job: JobState,
+        url: str,
+        preset: PresetType,
+        start_sec: float | None,
+        end_sec: float | None,
+        loudnorm: bool,
+        title_override: str | None,
+    ) -> None:
+        job_dir = self.config_manager.temp_dir / job.job_id
+        try:
+            job_dir.mkdir(parents=True, exist_ok=True)
+
+            resolved_dirs = self.config_manager.resolve_media_dirs()
+            target_dir = resolved_dirs.audio_dir if preset == "mp3" else resolved_dirs.videos_dir
+            target_ok = resolved_dirs.ew7_audio_ok if preset == "mp3" else resolved_dirs.ew7_videos_ok
+            if not target_ok:
+                raise MediaEngineError(
+                    f"Destination folder is not writable: {target_dir}",
+                    status_code=500,
+                )
+
+            # Resolve clean title if not supplied
+            media_title = (title_override or "").strip()
+            if not media_title:
+                job.push("Searching", percent=5.0)
+                info = self.inspect_url(url)
+                media_title = info.title
+
+            safe_base = sanitize_filename(media_title)
+            download_template = job_dir / "source.%(ext)s"
+            dl_cmd = build_ytdlp_download_command(
+                self.config_manager.bin_dir,
+                url=url,
+                preset=preset,
+                output_template=download_template,
+            )
+
+            job.push("Downloading", percent=8.0)
+            proc = subprocess.Popen(
+                dl_cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                creationflags=CREATE_NO_WINDOW,
+                env=self._subprocess_env(),
+            )
+
+            last_output_line = ""
+            assert proc.stdout is not None
+            for raw_line in proc.stdout:
+                line = raw_line.strip()
+                if not line:
+                    continue
+                if line.startswith("EW7PROG|"):
+                    parts = line.split("|")
+                    pct_match = PERCENT_RE.search(parts[1]) if len(parts) > 1 else None
+                    speed = parts[2].strip() if len(parts) > 2 else ""
+                    if speed.upper() in {"NA", "N/A", "UNKNOWN"}:
+                        speed = ""
+                    if pct_match:
+                        raw_pct = float(pct_match.group(1))
+                        scaled = 8.0 + (raw_pct * 0.72)  # 8% -> 80% during download
+                        job.push("Downloading", percent=scaled, speed=speed)
+                else:
+                    last_output_line = line
+
+            ret_code = proc.wait()
+            if ret_code != 0:
+                raise MediaEngineError(last_output_line or "Download failed.", 400)
+
+            staged_sources = [
+                p
+                for p in job_dir.iterdir()
+                if p.is_file() and p.name.startswith("source.") and not p.name.endswith(".part")
+            ]
+            if not staged_sources:
+                raise MediaEngineError("Downloaded source file was not produced.", 500)
+            source_file = max(staged_sources, key=lambda p: p.stat().st_size)
+
+            # Optimize inside ./temp/<job_id>/
+            job.push("Optimizing for EW7", percent=85.0, speed="")
+            ext = ".mp3" if preset == "mp3" else ".mp4"
+            optimized_path = job_dir / f"optimized{ext}"
+
+            vcodec: str | None = None
+            acodec: str | None = None
+            if preset != "mp3":
+                vcodec, acodec = self.probe_codecs(source_file)
+
+            ffmpeg_cmd = build_ffmpeg_command(
+                self.config_manager.bin_dir,
+                input_path=source_file,
+                output_path=optimized_path,
+                preset=preset,
+                video_codec=vcodec,
+                audio_codec=acodec,
+                start_sec=start_sec,
+                end_sec=end_sec,
+                loudnorm=loudnorm,
+            )
+            ff_result = self._run_subprocess(ffmpeg_cmd, timeout=600)
+            if ff_result.returncode != 0 or not optimized_path.is_file():
+                err_lines = (ff_result.stderr or "").strip().splitlines()
+                detail = err_lines[-1] if err_lines else "FFmpeg optimization failed."
+                raise MediaEngineError(detail, 500)
+
+            # Atomic move into EW7 watched folder
+            job.push("Optimizing for EW7", percent=96.0, speed="")
+            final_path = atomic_deliver(optimized_path, target_dir, safe_base, ext)
+
+            shutil.rmtree(job_dir, ignore_errors=True)
+            job.push(
+                "Ready in EasyWorship!",
+                percent=100.0,
+                speed="",
+                filename=final_path.name,
+                done=True,
+            )
+        except MediaEngineError as exc:
+            logger.warning("Download job %s failed: %s", job.job_id, exc.message)
+            shutil.rmtree(job_dir, ignore_errors=True)
+            job.push("Error", speed="", error=exc.message, done=True)
+        except Exception as exc:  # pragma: no cover - defensive booth safeguard
+            logger.exception("Unexpected failure in download job %s: %s", job.job_id, exc)
+            shutil.rmtree(job_dir, ignore_errors=True)
+            job.push("Error", speed="", error=f"Unexpected media error: {exc}", done=True)
+        finally:
+            if job_dir.exists():
+                shutil.rmtree(job_dir, ignore_errors=True)

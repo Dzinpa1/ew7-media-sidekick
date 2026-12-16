@@ -139,14 +139,35 @@ def test_ui_shell_serves_locally_with_zero_external_cdns(tmp_path: Path) -> None
     assert js_resp.status_code == 200
 
     html = index_resp.text
+    css = css_resp.text
+    js = js_resp.text
+
+    # Core 3-tab structure, badges, settings modal, theme toggle, and Tab 2 controls
     assert "Lyrics Rescue" in html
     assert "Video &amp; Audio Drop" in html
     assert "Setlist Prep" in html
     assert "DEV MODE" in html
     assert "settings-modal" in html
     assert "badge-deno" in html
+    assert 'id="btn-theme-toggle"' in html
+    assert 'id="panel-media" role="tabpanel" aria-labelledby="tab-btn-media" hidden' in html
+    assert 'id="panel-setlist" role="tabpanel" aria-labelledby="tab-btn-setlist" hidden' in html
+    assert 'id="media-search-form"' in html
+    assert 'id="media-preset"' in html
+    assert 'id="media-start"' in html
+    assert 'id="media-end"' in html
+    assert 'id="media-loudnorm"' in html
+    assert 'id="media-progress-card"' in html
 
-    for asset_text in (html, css_resp.text, js_resp.text):
+    # Tab visibility [hidden] safeguard and Light/Dark theme rules
+    assert "[hidden]" in css
+    assert "display: none !important;" in css
+    assert ".tab-panel:not(.active)" in css
+    assert '[data-theme="light"]' in css
+    assert "ew7-sidekick-theme" in js
+    assert "EventSource" in js
+
+    for asset_text in (html, css, js):
         lower = asset_text.lower()
         assert "http://" not in lower
         assert "https://" not in lower
