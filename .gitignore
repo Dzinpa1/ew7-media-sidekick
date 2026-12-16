@@ -1,0 +1,22 @@
+# Python & virtual env
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Portable binaries (kept local for USB builds; too large for GitHub)
+bin/*.exe
+bin/*.dll
+
+# Local runtime, staging & church-specific data
+temp/
+dev_ew7/
+data/config.json
+data/vault.db
+data/exports/
+*.log
+
+# OS & editor files
+Thumbs.db
+.DS_Store
+.vscode/
