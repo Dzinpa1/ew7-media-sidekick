@@ -1,0 +1,165 @@
+"""API tests for /api/health, /api/settings, and entrypoint bind-host resolution."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from app.config import ConfigManager
+from app.main import create_app, get_bind_host
+from app.models import AppSettings
+
+
+def _make_client(tmp_path: Path, with_bins: bool = True) -> tuple[TestClient, ConfigManager]:
+    mgr = ConfigManager(base_dir=tmp_path)
+    if with_bins:
+        mgr.bin_dir.mkdir(parents=True, exist_ok=True)
+        (mgr.bin_dir / "yt-dlp.exe").write_bytes(b"stub")
+        (mgr.bin_dir / "ffmpeg.exe").write_bytes(b"stub")
+        (mgr.bin_dir / "deno.exe").write_bytes(b"stub")
+
+    application = create_app(config_manager=mgr)
+    return TestClient(application), mgr
+
+
+def test_health_endpoint_in_dev_mode_with_binaries(tmp_path: Path) -> None:
+    client, mgr = _make_client(tmp_path, with_bins=True)
+    with client:
+        resp = client.get("/api/health")
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["status"] == "ok"
+    assert data["dev_mode"] is True
+    assert data["ew7_videos_ok"] is True
+    assert data["ew7_audio_ok"] is True
+    assert data["yt_dlp_ok"] is True
+    assert data["ffmpeg_ok"] is True
+    assert data["deno_ok"] is True
+    assert Path(data["active_videos_dir"]) == mgr.dev_videos_dir
+    assert Path(data["active_audio_dir"]) == mgr.dev_audio_dir
+
+
+def test_health_endpoint_reports_missing_binaries(tmp_path: Path) -> None:
+    client, _mgr = _make_client(tmp_path, with_bins=False)
+    with client:
+        resp = client.get("/api/health")
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["status"] == "degraded"
+    assert data["yt_dlp_ok"] is False
+    assert data["ffmpeg_ok"] is False
+    assert data["deno_ok"] is False
+    assert data["ew7_videos_ok"] is True
+    assert data["ew7_audio_ok"] is True
+
+
+def test_settings_get_and_post_persists_and_toggles_dev_mode(tmp_path: Path) -> None:
+    client, mgr = _make_client(tmp_path, with_bins=True)
+    real_videos = tmp_path / "RealEW7" / "Videos"
+    real_audio = tmp_path / "RealEW7" / "Audio"
+    real_videos.mkdir(parents=True)
+    real_audio.mkdir(parents=True)
+
+    with client:
+        initial = client.get("/api/settings")
+        assert initial.status_code == 200
+        assert initial.json()["dev_mode"] is True
+        assert initial.json()["default_slide_lines"] == 2
+
+        payload = {
+            "ew7_videos_dir": str(real_videos),
+            "ew7_audio_dir": str(real_audio),
+            "slides_output_dir": "./data/exports",
+            "default_slide_lines": 4,
+            "default_video_preset": "1080p",
+            "default_loudnorm": False,
+            "default_ascii_fallback": True,
+            "lan_bind": True,
+        }
+        updated = client.post("/api/settings", json=payload)
+        assert updated.status_code == 200
+        body = updated.json()
+        assert body["dev_mode"] is False
+        assert body["default_slide_lines"] == 4
+        assert body["default_video_preset"] == "1080p"
+        assert body["default_loudnorm"] is False
+        assert body["default_ascii_fallback"] is True
+        assert body["lan_bind"] is True
+        assert Path(body["active_videos_dir"]) == real_videos
+        assert Path(body["active_audio_dir"]) == real_audio
+
+        health = client.get("/api/health").json()
+        assert health["dev_mode"] is False
+        assert health["ew7_videos_ok"] is True
+        assert health["ew7_audio_ok"] is True
+
+    # Reload from disk in fresh ConfigManager to verify persistence
+    reloaded = ConfigManager(base_dir=tmp_path).load_settings()
+    assert reloaded.default_slide_lines == 4
+    assert reloaded.lan_bind is True
+    assert mgr.config_path.is_file()
+
+
+def test_settings_post_invalid_payload_returns_422_json(tmp_path: Path) -> None:
+    client, _mgr = _make_client(tmp_path, with_bins=True)
+    with client:
+        resp = client.post(
+            "/api/settings",
+            json={
+                "ew7_videos_dir": "",
+                "ew7_audio_dir": "   ",
+                "default_slide_lines": 9,
+                "default_video_preset": "8k",
+            },
+        )
+    assert resp.status_code == 422
+    assert "detail" in resp.json()
+
+
+def test_get_bind_host_respects_lan_bind_setting(tmp_path: Path) -> None:
+    mgr = ConfigManager(base_dir=tmp_path)
+    assert get_bind_host(mgr) == "127.0.0.1"
+
+    mgr.save_settings(AppSettings(lan_bind=True))
+    assert get_bind_host(mgr) == "0.0.0.0"
+
+
+def test_ui_shell_serves_locally_with_zero_external_cdns(tmp_path: Path) -> None:
+    client, _mgr = _make_client(tmp_path, with_bins=True)
+    with client:
+        index_resp = client.get("/")
+        css_resp = client.get("/static/styles.css")
+        js_resp = client.get("/static/app.js")
+
+    assert index_resp.status_code == 200
+    assert css_resp.status_code == 200
+    assert js_resp.status_code == 200
+
+    html = index_resp.text
+    assert "Lyrics Rescue" in html
+    assert "Video &amp; Audio Drop" in html
+    assert "Setlist Prep" in html
+    assert "DEV MODE" in html
+    assert "settings-modal" in html
+    assert "badge-deno" in html
+
+    for asset_text in (html, css_resp.text, js_resp.text):
+        lower = asset_text.lower()
+        assert "http://" not in lower
+        assert "https://" not in lower
+        assert "cdn." not in lower
+        assert "tailwindcss" not in lower
+
+
+def test_no_hardcoded_personal_user_paths_in_app_or_static() -> None:
+    project_root = Path(__file__).resolve().parent.parent
+    for folder_name in ("app", "static"):
+        for file_path in (project_root / folder_name).rglob("*"):
+            if file_path.is_file() and file_path.suffix in {".py", ".html", ".css", ".js"}:
+                content = file_path.read_text(encoding="utf-8")
+                assert "C:\\Users\\HP" not in content
+                assert "C:/Users/HP" not in content
+

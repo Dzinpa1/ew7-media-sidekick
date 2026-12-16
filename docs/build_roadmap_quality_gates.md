@@ -1,6 +1,6 @@
 # EasyWorship 7 Media Sidekick — Build Progress & Quality-Gate Log
 
-**Current Phase:** Planning Complete → Ready for Slice 0 Implementation
+**Current Phase:** Slice 0 Verified → Awaiting Architect Approval for Slice 1
 
 **Last Updated:** 2026-12-16
 
@@ -22,15 +22,15 @@
 
 ## 2. Vertical-Slice Build Plan
 
-* \[ \] **Slice 0: Foundation, Dev-Mode & Offline UI Shell**
+* \[x\] **Slice 0: Foundation, Dev-Mode & Offline UI Shell**
 
-  * Create directory skeleton (`app/`, `static/`, `bin/`, `data/`, `temp/`, `tests/`).
+  * \[x\] Create directory skeleton (`app/`, `app/routers/`, `static/`, `bin/`, `data/`, `temp/`, `tests/`), `.venv` (Python 3.12.10), locked `requirements.txt`, `pytest.ini`, and `start_sidekick.bat`.
 
-  * Implement `config.py` with automatic Dev-Mode folder fallback (`./data/dev_ew7/...`).
+  * \[x\] Implement `app/config.py` and `app/models.py` with atomic `/data/config.json` persistence, automatic Dev-Mode folder fallback (`./data/dev_ew7/Videos`, `./data/dev_ew7/Audio`), writability probes, `/bin` executable detection (`yt-dlp.exe`, `ffmpeg.exe`, `deno.exe`), and stale `/temp` cleanup.
 
-  * Implement `/api/health` and `/api/settings` endpoints.
+  * \[x\] Implement `GET /api/health`, `GET /api/settings`, `POST /api/settings`, and `python -m app.main` `lan_bind` host resolution (`127.0.0.1` vs `0.0.0.0`).
 
-  * Build dark-mode booth UI shell (`index.html`, local `styles.css`, `app.js`) with top dependency health badges and Settings modal.
+  * \[x\] Build dark-mode booth 3-tab UI shell (`static/index.html`, `static/styles.css`, `static/app.js`) with zero external CDNs, live header health badges (yellow `DEV MODE`, green `EW7 Ready`, red `Folder Error`, `yt-dlp`, `FFmpeg`, `Deno`), and Settings modal.
 
 * \[ \] **Slice 1: Video & Audio Dropper (Core Media Engine)**
 
@@ -103,3 +103,40 @@ Before marking any slice complete or starting the next slice, verify all 4 gates
    * Commit and tag the passing slice (`git tag slice-X-verified`).
 
    * Never overwrite a working church PC build without keeping `EW7-Sidekick_BACKUP` alongside it.
+
+## 4. Verification Log
+
+### Slice 0 — Verified (2026-12-16)
+* **Live HTTP Check (`http://127.0.0.1:8000`):** `/` (`200`), `/static/styles.css` (`200`), `/static/app.js` (`200`), `/api/health` (`200`, `dev_mode: true`, `ew7_videos_ok: true`, `ew7_audio_ok: true`, `yt_dlp_ok: true`, `ffmpeg_ok: true`, `deno_ok: true`), `/api/settings` (`200`).
+* **Offline & JS Hygiene:** Zero external CDN/URL references in `/static`; `.\bin\deno.exe check static\app.js` passed (`OK`); `./temp/` empty (`0` items).
+* **Exact `pytest` Output (`.venv\Scripts\pytest.exe -v`):**
+```text
+============================= test session starts =============================
+platform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0 -- C:\Projects\EW7-Sidekick\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Projects\EW7-Sidekick
+configfile: pytest.ini
+testpaths: tests
+plugins: anyio-4.16.0
+collecting ... collected 17 items
+
+tests/test_api_health_settings.py::test_health_endpoint_in_dev_mode_with_binaries PASSED [  5%]
+tests/test_api_health_settings.py::test_health_endpoint_reports_missing_binaries PASSED [ 11%]
+tests/test_api_health_settings.py::test_settings_get_and_post_persists_and_toggles_dev_mode PASSED [ 17%]
+tests/test_api_health_settings.py::test_settings_post_invalid_payload_returns_422_json PASSED [ 23%]
+tests/test_api_health_settings.py::test_get_bind_host_respects_lan_bind_setting PASSED [ 29%]
+tests/test_api_health_settings.py::test_ui_shell_serves_locally_with_zero_external_cdns PASSED [ 35%]
+tests/test_api_health_settings.py::test_no_hardcoded_personal_user_paths_in_app_or_static PASSED [ 41%]
+tests/test_config.py::test_load_settings_creates_default_config PASSED   [ 47%]
+tests/test_config.py::test_save_and_reload_settings_persists PASSED      [ 52%]
+tests/test_config.py::test_dev_mode_fallback_creates_data_dev_ew7_folders PASSED [ 58%]
+tests/test_config.py::test_real_ew7_folders_disable_dev_mode PASSED      [ 64%]
+tests/test_config.py::test_partial_missing_folder_triggers_dev_mode_for_missing_only PASSED [ 70%]
+tests/test_config.py::test_corrupt_config_recovers_safely PASSED         [ 76%]
+tests/test_config.py::test_check_binaries_detects_yt_dlp_ffmpeg_and_deno PASSED [ 82%]
+tests/test_config.py::test_unwritable_resolved_folder_reports_folder_error PASSED [ 88%]
+tests/test_config.py::test_cleanup_stale_temp_removes_old_and_keeps_recent PASSED [ 94%]
+tests/test_config.py::test_app_settings_rejects_invalid_values PASSED    [100%]
+
+======================== 17 passed, 1 warning in 3.02s ========================
+```

@@ -1,0 +1,81 @@
+"""FastAPI entrypoint for EasyWorship 7 Media Sidekick."""
+
+from __future__ import annotations
+
+import logging
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import AsyncIterator
+
+import uvicorn
+from fastapi import FastAPI, Request
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from app.config import PROJECT_ROOT, ConfigManager
+from app.routers import settings as settings_router
+
+logger = logging.getLogger(__name__)
+
+
+def get_bind_host(manager: ConfigManager | None = None) -> str:
+    """Determine uvicorn bind host from /data/config.json (lan_bind flag)."""
+    cfg = (manager or ConfigManager()).load_settings()
+    return "0.0.0.0" if cfg.lan_bind else "127.0.0.1"
+
+
+def create_app(
+    config_manager: ConfigManager | None = None,
+    static_dir: Path | None = None,
+) -> FastAPI:
+    """Build and configure the FastAPI application instance."""
+    manager = config_manager or ConfigManager()
+    resolved_static_dir = (static_dir or (PROJECT_ROOT / "static")).resolve()
+    resolved_static_dir.mkdir(parents=True, exist_ok=True)
+
+    @asynccontextmanager
+    async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+        application.state.config_manager.ensure_runtime_dirs()
+        application.state.config_manager.cleanup_stale_temp()
+        application.state.config_manager.load_settings()
+        application.state.config_manager.resolve_media_dirs()
+        yield
+
+    application = FastAPI(
+        title="EasyWorship 7 Media Sidekick",
+        version="1.0.0-slice0",
+        lifespan=lifespan,
+    )
+    application.state.config_manager = manager
+
+    @application.exception_handler(Exception)
+    async def unhandled_exception_handler(
+        _request: Request, exc: Exception
+    ) -> JSONResponse:
+        logger.exception("Unhandled server error: %s", exc)
+        return JSONResponse(
+            status_code=500,
+            content={"detail": "Internal server error", "error": str(exc)},
+        )
+
+    application.include_router(settings_router.router)
+    application.mount(
+        "/static",
+        StaticFiles(directory=str(resolved_static_dir)),
+        name="static",
+    )
+
+    @application.get("/", include_in_schema=False)
+    def serve_index() -> FileResponse:
+        index_path = resolved_static_dir / "index.html"
+        return FileResponse(index_path)
+
+    return application
+
+
+app = create_app()
+
+
+if __name__ == "__main__":
+    host = get_bind_host(app.state.config_manager)
+    uvicorn.run(app, host=host, port=8000, log_level="info")

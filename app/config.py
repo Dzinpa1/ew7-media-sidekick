@@ -1,0 +1,209 @@
+"""Configuration loader, atomic persistence, Dev-Mode fallback, and runtime health checks."""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import shutil
+import time
+import uuid
+from dataclasses import dataclass
+from pathlib import Path
+
+from pydantic import ValidationError
+
+from app.models import AppSettings, HealthResponse, SettingsResponse
+
+logger = logging.getLogger(__name__)
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+
+@dataclass(frozen=True)
+class ResolvedMediaDirs:
+    """Resolved output folders after evaluating EasyWorship paths and Dev-Mode fallback."""
+
+    videos_dir: Path
+    audio_dir: Path
+    dev_mode: bool
+    ew7_videos_ok: bool
+    ew7_audio_ok: bool
+
+
+class ConfigManager:
+    """Manages /data/config.json, Dev-Mode auto-fallback, /temp hygiene, and /bin checks."""
+
+    def __init__(self, base_dir: Path | None = None) -> None:
+        self.base_dir = (base_dir or PROJECT_ROOT).resolve()
+        self.data_dir = self.base_dir / "data"
+        self.bin_dir = self.base_dir / "bin"
+        self.temp_dir = self.base_dir / "temp"
+        self.exports_dir = self.data_dir / "exports"
+        self.config_path = self.data_dir / "config.json"
+        self.dev_videos_dir = self.data_dir / "dev_ew7" / "Videos"
+        self.dev_audio_dir = self.data_dir / "dev_ew7" / "Audio"
+
+    def ensure_runtime_dirs(self) -> None:
+        """Create required persistent and staging directories if missing."""
+        self.data_dir.mkdir(parents=True, exist_ok=True)
+        self.exports_dir.mkdir(parents=True, exist_ok=True)
+        self.temp_dir.mkdir(parents=True, exist_ok=True)
+
+    def cleanup_stale_temp(self, max_age_seconds: int = 3600) -> int:
+        """Remove orphaned files/folders inside /temp older than max_age_seconds."""
+        self.temp_dir.mkdir(parents=True, exist_ok=True)
+        cutoff = time.time() - max_age_seconds
+        removed = 0
+
+        for entry in self.temp_dir.iterdir():
+            try:
+                if entry.stat().st_mtime >= cutoff:
+                    continue
+                if entry.is_dir():
+                    shutil.rmtree(entry, ignore_errors=False)
+                else:
+                    entry.unlink()
+                removed += 1
+            except OSError as exc:
+                logger.warning("Could not remove stale temp item %s: %s", entry, exc)
+
+        return removed
+
+    def load_settings(self) -> AppSettings:
+        """Load settings from /data/config.json, auto-creating defaults when missing or corrupt."""
+        self.data_dir.mkdir(parents=True, exist_ok=True)
+
+        if not self.config_path.exists():
+            defaults = AppSettings()
+            self.save_settings(defaults)
+            return defaults
+
+        try:
+            raw_text = self.config_path.read_text(encoding="utf-8")
+            raw_data = json.loads(raw_text)
+            return AppSettings.model_validate(raw_data)
+        except (OSError, json.JSONDecodeError, ValidationError) as exc:
+            logger.warning(
+                "Invalid or unreadable config at %s (%s); resetting to defaults.",
+                self.config_path,
+                exc,
+            )
+            backup_path = self.data_dir / "config.json.corrupt.bak"
+            try:
+                if self.config_path.exists():
+                    shutil.copy2(self.config_path, backup_path)
+            except OSError:
+                pass
+            defaults = AppSettings()
+            self.save_settings(defaults)
+            return defaults
+
+    def save_settings(self, settings: AppSettings) -> AppSettings:
+        """Atomically persist settings to /data/config.json."""
+        self.data_dir.mkdir(parents=True, exist_ok=True)
+        tmp_path = self.data_dir / f".config.{uuid.uuid4().hex}.tmp"
+        payload = json.dumps(settings.model_dump(), indent=2) + "\n"
+        try:
+            tmp_path.write_text(payload, encoding="utf-8")
+            os.replace(tmp_path, self.config_path)
+        finally:
+            if tmp_path.exists():
+                try:
+                    tmp_path.unlink()
+                except OSError:
+                    pass
+        return settings
+
+    @staticmethod
+    def _is_dir_writable(path: Path) -> bool:
+        """Verify a directory exists and accepts writes (reliable on Windows NTFS)."""
+        if not path.exists() or not path.is_dir():
+            return False
+        probe = path / f".ew7_write_probe_{os.getpid()}_{uuid.uuid4().hex}.tmp"
+        try:
+            probe.write_bytes(b"")
+            probe.unlink()
+            return True
+        except OSError:
+            if probe.exists():
+                try:
+                    probe.unlink()
+                except OSError:
+                    pass
+            return False
+
+    def _resolve_single_dir(self, configured: str, fallback_dir: Path) -> tuple[Path, bool]:
+        """Resolve one configured EW7 folder, falling back to ./data/dev_ew7/* if missing."""
+        target = Path(configured)
+        if not target.is_absolute():
+            target = (self.base_dir / target).resolve()
+
+        if target.exists() and target.is_dir():
+            return target, False
+
+        try:
+            fallback_dir.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            logger.warning("Failed to create Dev-Mode fallback directory %s: %s", fallback_dir, exc)
+        return fallback_dir, True
+
+    def resolve_media_dirs(self, settings: AppSettings | None = None) -> ResolvedMediaDirs:
+        """Resolve Videos and Audio directories with automatic Dev-Mode fallback."""
+        current = settings or self.load_settings()
+        videos_dir, videos_fallback = self._resolve_single_dir(
+            current.ew7_videos_dir, self.dev_videos_dir
+        )
+        audio_dir, audio_fallback = self._resolve_single_dir(
+            current.ew7_audio_dir, self.dev_audio_dir
+        )
+
+        return ResolvedMediaDirs(
+            videos_dir=videos_dir,
+            audio_dir=audio_dir,
+            dev_mode=videos_fallback or audio_fallback,
+            ew7_videos_ok=self._is_dir_writable(videos_dir),
+            ew7_audio_ok=self._is_dir_writable(audio_dir),
+        )
+
+    def check_binaries(self) -> dict[str, bool]:
+        """Check presence of portable executables in /bin."""
+        return {
+            "yt_dlp_ok": (self.bin_dir / "yt-dlp.exe").is_file(),
+            "ffmpeg_ok": (self.bin_dir / "ffmpeg.exe").is_file(),
+            "deno_ok": (self.bin_dir / "deno.exe").is_file(),
+        }
+
+    def get_settings_response(self) -> SettingsResponse:
+        """Return saved settings paired with active resolved directories."""
+        settings = self.load_settings()
+        resolved = self.resolve_media_dirs(settings)
+        return SettingsResponse(
+            **settings.model_dump(),
+            dev_mode=resolved.dev_mode,
+            active_videos_dir=str(resolved.videos_dir),
+            active_audio_dir=str(resolved.audio_dir),
+        )
+
+    def get_health(self) -> HealthResponse:
+        """Compute live health report across folders and /bin binaries."""
+        resolved = self.resolve_media_dirs()
+        binaries = self.check_binaries()
+        all_ok = (
+            resolved.ew7_videos_ok
+            and resolved.ew7_audio_ok
+            and binaries["yt_dlp_ok"]
+            and binaries["ffmpeg_ok"]
+            and binaries["deno_ok"]
+        )
+        return HealthResponse(
+            status="ok" if all_ok else "degraded",
+            dev_mode=resolved.dev_mode,
+            ew7_videos_ok=resolved.ew7_videos_ok,
+            ew7_audio_ok=resolved.ew7_audio_ok,
+            yt_dlp_ok=binaries["yt_dlp_ok"],
+            ffmpeg_ok=binaries["ffmpeg_ok"],
+            deno_ok=binaries["deno_ok"],
+            active_videos_dir=str(resolved.videos_dir),
+            active_audio_dir=str(resolved.audio_dir),
+        )

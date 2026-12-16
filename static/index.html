@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EasyWorship 7 Media Sidekick</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Booth Header -->
+    <header class="booth-header">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="3" width="20" height="14" rx="2"></rect>
+            <path d="M8 21h8"></path>
+            <path d="M12 17v4"></path>
+            <polygon points="10 7 15 10 10 13 10 7" fill="currentColor" stroke="none"></polygon>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1>EW7 Media Sidekick</h1>
+          <span class="brand-subtitle">Offline Projection Booth Utility</span>
+        </div>
+      </div>
+
+      <div class="header-controls">
+        <div class="health-bar" id="health-bar" aria-live="polite">
+          <span class="badge badge-dev hidden" id="badge-dev-mode" title="Configured EW7 folders not found; safely routing to ./data/dev_ew7/">
+            <span class="dot"></span>DEV MODE
+          </span>
+          <span class="badge badge-pending" id="badge-ew7-folders" title="Checking EasyWorship output folders...">
+            <span class="dot"></span>Checking Folders
+          </span>
+          <span class="badge badge-pending" id="badge-yt-dlp" title="Portable ./bin/yt-dlp.exe">
+            <span class="dot"></span>yt-dlp
+          </span>
+          <span class="badge badge-pending" id="badge-ffmpeg" title="Portable ./bin/ffmpeg.exe">
+            <span class="dot"></span>FFmpeg
+          </span>
+          <span class="badge badge-pending" id="badge-deno" title="Portable ./bin/deno.exe">
+            <span class="dot"></span>Deno
+          </span>
+        </div>
+
+        <div class="header-actions">
+          <button type="button" class="btn btn-ghost btn-icon" id="btn-refresh-health" title="Refresh system health" aria-label="Refresh system health">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="23 4 23 10 17 10"></polyline>
+              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+            </svg>
+          </button>
+          <button type="button" class="btn btn-secondary" id="btn-open-settings">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+            Settings
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Primary 3-Tab Navigation -->
+    <nav class="tab-nav" role="tablist" aria-label="Sidekick Modules">
+      <button type="button" class="tab-btn active" role="tab" id="tab-btn-lyrics" aria-selected="true" aria-controls="panel-lyrics" data-tab="lyrics">
+        <span class="tab-index">1</span>
+        Lyrics Rescue
+      </button>
+      <button type="button" class="tab-btn" role="tab" id="tab-btn-media" aria-selected="false" aria-controls="panel-media" data-tab="media">
+        <span class="tab-index">2</span>
+        Video &amp; Audio Drop
+      </button>
+      <button type="button" class="tab-btn" role="tab" id="tab-btn-setlist" aria-selected="false" aria-controls="panel-setlist" data-tab="setlist">
+        <span class="tab-index">3</span>
+        Setlist Prep
+      </button>
+    </nav>
+
+    <!-- Active Output Strip -->
+    <section class="routing-strip" aria-label="Active EasyWorship output folders">
+      <div class="routing-item">
+        <span class="routing-label">Active Videos Folder:</span>
+        <code class="routing-path" id="strip-videos-dir">Loading...</code>
+      </div>
+      <div class="routing-item">
+        <span class="routing-label">Active Audio Folder:</span>
+        <code class="routing-path" id="strip-audio-dir">Loading...</code>
+      </div>
+    </section>
+
+    <!-- Tab Panels -->
+    <main class="workspace">
+      <!-- Tab 1: Lyrics Rescue -->
+      <section class="tab-panel active" id="panel-lyrics" role="tabpanel" aria-labelledby="tab-btn-lyrics">
+        <div class="panel-header">
+          <div>
+            <h2>Smart Lyrics Rescue &amp; Offline Vault</h2>
+            <p class="panel-desc">Search local SQLite vault first, then LRCLIB &amp; web fallback. Format clean blank-line slides for instant EasyWorship paste.</p>
+          </div>
+          <span class="slice-pill">Scheduled: Slice 2</span>
+        </div>
+
+        <div class="shell-card">
+          <div class="shell-row">
+            <input type="text" class="input" placeholder="Search song title, chorus line, or artist (English, Twi, Ga, Ewe)..." disabled />
+            <button type="button" class="btn btn-primary" disabled>Search Lyrics</button>
+          </div>
+          <div class="hygiene-preview">
+            <span class="chip">Strip [Headers]: ON</span>
+            <span class="chip" id="chip-slide-lines">Slide Grouping: 2 lines</span>
+            <span class="chip">Clean Caps &amp; Punctuation: ON</span>
+            <span class="chip" id="chip-ascii-fallback">ASCII Fallback (&#x025B;&#x2192;e, &#x0254;&#x2192;o, &#x014B;&#x2192;n): OFF</span>
+          </div>
+          <div class="split-placeholder">
+            <div class="placeholder-box">
+              <h3>Raw Lyrics Editor</h3>
+              <p>Paste custom Ghanaian choruses or edit fetched songs before copying to EasyWorship 7.</p>
+            </div>
+            <div class="placeholder-box">
+              <h3>EasyWorship Slide Preview</h3>
+              <p>Live <code>\n\n</code> slide blocks with 1-click Copy for EasyWorship and auto-save to <code>/data/vault.db</code>.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 2: Video & Audio Drop -->
+      <section class="tab-panel" id="panel-media" role="tabpanel" aria-labelledby="tab-btn-media" hidden>
+        <div class="panel-header">
+          <div>
+            <h2>Video &amp; Audio Dropper</h2>
+            <p class="panel-desc">Download H.264/AAC videos or MP3 audio directly into EasyWorship watched folders via atomic staging.</p>
+          </div>
+          <span class="slice-pill">Scheduled: Slice 1</span>
+        </div>
+
+        <div class="shell-card">
+          <div class="shell-row">
+            <input type="text" class="input" placeholder="Paste a direct video link or type a YouTube search query..." disabled />
+            <button type="button" class="btn btn-primary" disabled>Search / Inspect</button>
+          </div>
+          <div class="hygiene-preview">
+            <span class="chip" id="chip-video-preset">Default Preset: 720p Live Rescue (MP4)</span>
+            <span class="chip" id="chip-loudnorm">Level Audio (loudnorm): ON</span>
+            <span class="chip">Codec Lock: H.264 + AAC</span>
+            <span class="chip">Atomic Move: /temp &#x2192; EW7</span>
+          </div>
+          <div class="placeholder-box">
+            <h3>Search Results &amp; Live Progress Queue</h3>
+            <p>Top 5 search thumbnails, optional <code>MM:SS</code> Start/End trim controls, and real-time Server-Sent Events progress will appear here in Slice 1.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 3: Setlist Prep -->
+      <section class="tab-panel" id="panel-setlist" role="tabpanel" aria-labelledby="tab-btn-setlist" hidden>
+        <div class="panel-header">
+          <div>
+            <h2>WhatsApp Setlist Batch Prep</h2>
+            <p class="panel-desc">Paste Saturday-night worship team setlists, review matched vault songs &amp; media links, then process selected items.</p>
+          </div>
+          <span class="slice-pill">Scheduled: Slice 3</span>
+        </div>
+
+        <div class="shell-card">
+          <div class="split-placeholder">
+            <div class="placeholder-box">
+              <h3>Raw Setlist Message</h3>
+              <p>Paste raw WhatsApp text containing song titles, medleys, and YouTube links for automatic extraction.</p>
+            </div>
+            <div class="placeholder-box">
+              <h3>Confirmation Checklist</h3>
+              <p>Review Vault vs. Online lyric badges and per-video quality/trim controls before batch downloading.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Settings Modal -->
+  <div class="modal-backdrop hidden" id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="settings-modal-title">Booth Settings</h2>
+          <p class="modal-subtitle">Saved persistently to <code>/data/config.json</code></p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-icon" id="btn-close-settings" aria-label="Close settings">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <form id="settings-form" class="modal-body" novalidate>
+        <div class="routing-banner" id="modal-routing-banner">
+          <strong id="modal-routing-title">Checking folder routing...</strong>
+          <div class="routing-banner-paths">
+            <div><span>Videos:</span> <code id="modal-active-videos">-</code></div>
+            <div><span>Audio:</span> <code id="modal-active-audio">-</code></div>
+          </div>
+        </div>
+
+        <fieldset class="form-section">
+          <legend>EasyWorship 7 Watched Folders</legend>
+          <label class="field">
+            <span>EW7 Videos Directory</span>
+            <input type="text" class="input" name="ew7_videos_dir" id="input-ew7-videos" required />
+          </label>
+          <label class="field">
+            <span>EW7 Audio Directory</span>
+            <input type="text" class="input" name="ew7_audio_dir" id="input-ew7-audio" required />
+          </label>
+          <label class="field">
+            <span>Exports / Slides Output Directory</span>
+            <input type="text" class="input" name="slides_output_dir" id="input-slides-output" required />
+          </label>
+        </fieldset>
+
+        <fieldset class="form-section">
+          <legend>Booth Defaults</legend>
+          <div class="form-grid-2">
+            <label class="field">
+              <span>Default Slide Grouping</span>
+              <select class="input" name="default_slide_lines" id="input-slide-lines">
+                <option value="2">2 lines per slide</option>
+                <option value="4">4 lines per slide</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Default Video Preset</span>
+              <select class="input" name="default_video_preset" id="input-video-preset">
+                <option value="720p">720p Live Rescue (MP4)</option>
+                <option value="1080p">1080p Prep (MP4)</option>
+                <option value="mp3">Audio Only (MP3)</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="toggle-list">
+            <label class="toggle-row">
+              <input type="checkbox" name="default_loudnorm" id="input-loudnorm" />
+              <span>
+                <strong>Level Audio (FFmpeg loudnorm)</strong>
+                <small>Normalizes downloaded media to prevent auditorium volume spikes.</small>
+              </span>
+            </label>
+            <label class="toggle-row">
+              <input type="checkbox" name="default_ascii_fallback" id="input-ascii-fallback" />
+              <span>
+                <strong>Ghanaian ASCII Fallback by Default</strong>
+                <small>Converts &#x025B;&#x2192;e, &#x0254;&#x2192;o, &#x014B;&#x2192;n if EasyWorship fonts lack Unicode glyphs (OFF preserves UTF-8).</small>
+              </span>
+            </label>
+            <label class="toggle-row">
+              <input type="checkbox" name="lan_bind" id="input-lan-bind" />
+              <span>
+                <strong>Allow LAN Access (0.0.0.0)</strong>
+                <small>Off binds strictly to 127.0.0.1. Restart Sidekick after changing this setting.</small>
+              </span>
+            </label>
+          </div>
+        </fieldset>
+
+        <div class="form-feedback hidden" id="settings-feedback" role="alert"></div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" id="btn-cancel-settings">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="btn-save-settings">Save Settings</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
