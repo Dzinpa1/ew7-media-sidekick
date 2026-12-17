@@ -533,3 +533,26 @@ tests/test_ytdlp_updater.py::test_update_ytdlp_missing_binary_returns_503 PASSED
 
 ======================= 75 passed, 1 warning in 19.04s ========================
 ```
+### Booth reliability review · 2026-12-17
+
+**Status** • Source checks complete. Windows deployment and projection rehearsal pending. No Windows release tag.
+
+| Area | Earlier behavior | Current decision |
+| --- | --- | --- |
+| Search and copy | Vault results waited for online requests. Clipboard had a stale-text fallback. | Enter searches locally. Online lookup is explicit. Copy requires a current successful format. |
+| Group preparation | A fuzzy first result could become a finished song. | Vault-only default in the UI. Unique normalized titles for automatic selection. |
+| Storage | Concurrent identity checks and output numbering could race. | Immediate SQLite write transactions, closed connections, serialized publication and confined paths. |
+| Media and progress | Unbounded download wait and event retention. | Bounded jobs and replay, heartbeat and event IDs, watchdog and updater recovery. |
+| Slides | A changed verse reference could retain unrelated text. | Invalidate stale previews and re-check references. Stage both decks before publishing. |
+| Upgrade | Separate destructive replacement paths. | Verified clean release, staged update, retained sibling backups, immutable existing reference assets. |
+
+**Checkpoint** • Implementation commit bccbf1171e3529e4fbccb4f5d04e1b18ff5ff31c based on 55b8e8f. The source snapshot matched the upstream Git tree before editing. No changes to the legacy reference tree. Church files are excluded from source control.
+
+- Baseline on Linux Python 3.12.16 with pinned dependencies: 75 passed, one Starlette client deprecation warning. Added the supported test client dependency.
+- Final source run of `python -m pytest -q -W error` returned 111 passed in 2.84s. Coverage rerun returned 111 passed in 8.36s. Statement coverage for app and scripts.package_portable was 87% (3,347 statements, 430 missed).
+- Deno 2.9.9 check and lint passed for static/app.js. Ruff E9, F, I and UP035 checks passed. pip check passed.
+- Chromium 158 with local Uvicorn and disposable storage: 48 views across four sizes, two themes and six surfaces, nine cache-disabled reloads, zero console errors, page errors, HTTP errors or external browser requests. Clipboard, Twi text export, search, offline batch, sample deck generation, changed KJV reference and Settings persistence exercised.
+- System FFmpeg 7.1.6 and FFprobe processed a two-second synthetic clip at a path containing Ghanaian characters. Verified H.264/AAC copy and trim paths and MP3 output. Media provider and updater calls used fixtures in the automated suite.
+- Nine packaging tests passed using stub executables and a fixture runtime. A real build stopped at the required binary check. No Windows executables were supplied. No actual Windows launcher, LAN device, EasyWorship or PowerPoint playback test was possible here.
+
+**Remaining release gate** • Follow the Windows rehearsal in DEPLOYMENT_GUIDE.md. Check a clean USB copy, upgrade a disposable prior installation, compare data and reference checksums, confirm actual media pickup and view the output on the projector before switching booth versions.
