@@ -5,22 +5,17 @@ __pycache__/
 .pytest_cache/
 
 # Portable binaries (kept local for USB builds; too large for GitHub)
-bin/*.exe
-bin/*.dll
+/bin/
 
 # Local runtime, staging & church-specific data
 dist/
 .build_cache/
 temp/
 dev_ew7/
-data/config.json
-data/slide_config.json
-data/corrections.txt
-data/bible_cache.json
-data/templates/
-data/vault.db
-data/vault.db-*
-data/exports/
+data/
+runtime/
+.ruff_cache/
+.coverage
 *.log
 
 # OS & editor files

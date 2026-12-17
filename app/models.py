@@ -1,6 +1,7 @@
 """Pydantic schemas for EasyWorship 7 Media Sidekick."""
 
 import re
+from pathlib import PureWindowsPath
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -32,7 +33,21 @@ class AppSettings(BaseModel):
         cleaned = value.strip()
         if not cleaned:
             raise ValueError("Directory path must not be blank.")
+        path = PureWindowsPath(cleaned)
+        if (cleaned.startswith(("\\\\", "//")) or ".." in path.parts
+                or any(c in cleaned for c in '\0<>|"*?') or ":" in cleaned[len(path.drive):]
+                or (path.drive and not path.root)
+                or any(part.rstrip(" .").casefold() in {"songs.db", "reference_v1_1"} for part in path.parts)):
+            raise ValueError("Choose a local folder without parent traversal or reserved paths.")
         return cleaned
+
+    @field_validator("slides_output_dir")
+    @classmethod
+    def local_exports(cls, value: str) -> str:
+        parts = PureWindowsPath(value).parts
+        if len(parts) < 2 or parts[0] != "data" or parts[1].lower() in {"templates", "dev_ew7"}:
+            raise ValueError("Use a relative export folder under data, such as ./data/exports.")
+        return value.replace("\\", "/")
 
 
 class SettingsResponse(AppSettings):
@@ -53,6 +68,7 @@ class HealthResponse(BaseModel):
     yt_dlp_ok: bool
     ffmpeg_ok: bool
     deno_ok: bool
+    ffprobe_ok: bool = False
     yt_dlp_version: str | None = None
     active_videos_dir: str
     active_audio_dir: str
@@ -90,7 +106,7 @@ class MediaSearchResponse(BaseModel):
 class MediaInspectRequest(BaseModel):
     """Request body for single-URL metadata inspection."""
 
-    url: str = Field(min_length=1)
+    url: str = Field(min_length=1, max_length=4096)
 
 
 class MediaInspectResponse(BaseModel):
@@ -108,7 +124,7 @@ class MediaInspectResponse(BaseModel):
 class MediaDownloadRequest(BaseModel):
     """Request body to enqueue an atomic media download job."""
 
-    url: str = Field(min_length=1)
+    url: str = Field(min_length=1, max_length=4096)
     preset: Literal["720p", "1080p", "mp3"] = "720p"
     start_time: str | None = None
     end_time: str | None = None
@@ -136,10 +152,10 @@ class MediaProgressEvent(BaseModel):
 class VaultSongSaveRequest(BaseModel):
     """Request body to save or update a song in /data/vault.db."""
 
-    title: str = Field(min_length=1)
+    title: str = Field(min_length=1, max_length=300)
     artist: str = ""
     language: str = "en"
-    raw_lyrics: str = Field(min_length=1)
+    raw_lyrics: str = Field(min_length=1, max_length=60000)
     source: Literal["vault", "lrclib", "web", "manual"] = "manual"
 
     @field_validator("title", "raw_lyrics")
@@ -207,10 +223,10 @@ class LyricsFormatResponse(BaseModel):
 class LyricsExportRequest(BaseModel):
     """Request to format, auto-save to vault, and atomically export .txt."""
 
-    title: str = Field(min_length=1)
+    title: str = Field(min_length=1, max_length=300)
     artist: str = ""
     language: str = "en"
-    raw_lyrics: str = Field(min_length=1)
+    raw_lyrics: str = Field(min_length=1, max_length=60000)
     source: Literal["vault", "lrclib", "web", "manual"] = "manual"
     strip_headers: bool = True
     slide_lines: Literal[2, 4] = 2
@@ -237,16 +253,16 @@ class LyricsExportResponse(BaseModel):
 class SetlistParseRequest(BaseModel):
     """Request body for parsing a raw WhatsApp setlist message."""
 
-    raw_text: str = ""
+    raw_text: str = Field(default="", max_length=24000)
 
 
 class SetlistItem(BaseModel):
     """Editable confirmation checklist item produced by /api/setlist/parse."""
 
-    id: str = Field(min_length=1)
+    id: str = Field(min_length=1, max_length=80)
     kind: Literal["song", "media"]
-    title: str = ""
-    url: str | None = None
+    title: str = Field(default="", max_length=300)
+    url: str | None = Field(default=None, max_length=4096)
     checked: bool = True
     preset: Literal["720p", "1080p", "mp3"] = "720p"
     loudnorm: bool = True
@@ -269,7 +285,8 @@ class SetlistParseResponse(BaseModel):
 class SetlistRunRequest(BaseModel):
     """User-confirmed checklist submitted to /api/setlist/run."""
 
-    items: list[SetlistItem]
+    items: list[SetlistItem] = Field(max_length=60)
+    vault_only: bool = False
 
 
 class SetlistRunStartResponse(BaseModel):
@@ -381,7 +398,7 @@ class CorrectionsResponse(BaseModel):
 class CorrectionsUpdateRequest(BaseModel):
     """Request body for saving /data/corrections.txt."""
 
-    raw_text: str
+    raw_text: str = Field(max_length=20000)
 
 
 class SlideTemplateInfo(BaseModel):
@@ -410,16 +427,16 @@ class SlideItem(BaseModel):
     title: str = ""
     date: str = ""
     details: list[str] = Field(default_factory=list)
-    body: str = ""
-    ref: str = ""
-    verse: str = ""
+    body: str = Field(default="", max_length=12000)
+    ref: str = Field(default="", max_length=240)
+    verse: str = Field(default="", max_length=20000)
 
 
 class SlidePreviewRequest(BaseModel):
     """Request body for POST /api/slides/preview."""
 
-    raw_text: str | None = None
-    slides: list[SlideItem] | None = None
+    raw_text: str | None = Field(default=None, max_length=100000)
+    slides: list[SlideItem] | None = Field(default=None, max_length=250)
     template_path: str | None = None
     config_override: SlideConfig | None = None
 
@@ -442,8 +459,8 @@ class SlideGenerateRequest(BaseModel):
     """Request body for POST /api/slides/generate."""
 
     deck_name: str = Field(default="IPHC_Service", min_length=1)
-    raw_text: str | None = None
-    slides: list[SlideItem] | None = None
+    raw_text: str | None = Field(default=None, max_length=100000)
+    slides: list[SlideItem] | None = Field(default=None, max_length=250)
     template_path: str | None = None
     split_decks: bool | None = None
 

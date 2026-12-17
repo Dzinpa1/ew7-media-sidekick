@@ -7,6 +7,7 @@ import logging
 import os
 import shutil
 import subprocess
+import threading
 import time
 import uuid
 from dataclasses import dataclass
@@ -45,6 +46,14 @@ class ConfigManager:
         self.config_path = self.data_dir / "config.json"
         self.dev_videos_dir = self.data_dir / "dev_ew7" / "Videos"
         self.dev_audio_dir = self.data_dir / "dev_ew7" / "Audio"
+        self._lock = threading.RLock()
+        for path in (self.data_dir, self.temp_dir, self.exports_dir, self.data_dir / "templates",
+                     self.data_dir / "dev_ew7", self.dev_videos_dir, self.dev_audio_dir,
+                     self.config_path, self.data_dir / "slide_config.json", self.data_dir / "corrections.txt",
+                     self.data_dir / "bible_cache.json", self.data_dir / "kjv_bible.json",
+                     *(self.data_dir / f"vault.db{suffix}" for suffix in ("", "-wal", "-shm", "-journal"))):
+            if path.is_symlink() or path.is_junction():
+                raise ValueError(f"Sidekick storage must not be redirected: {path.name}")
         self._yt_dlp_version_cache: tuple[tuple[int, int], str | None] | None = None
 
     def ensure_runtime_dirs(self) -> None:
@@ -73,7 +82,40 @@ class ConfigManager:
 
         return removed
 
+    def export_folder(self) -> Path:
+        folder = self.base_dir / self.load_settings().slides_output_dir
+        check = folder
+        while True:
+            if check.is_symlink() or check.is_junction():
+                raise ValueError("Exports must stay in the local data folder.")
+            if check == self.base_dir or check == check.parent:
+                break
+            check = check.parent
+        resolved = folder.resolve()
+        if not resolved.is_relative_to(self.data_dir.resolve()):
+            raise ValueError("Exports must stay in the local data folder.")
+        resolved.mkdir(parents=True, exist_ok=True)
+        return resolved
+
+    def clear_staging(self, folder: Path) -> None:
+        """Retry transient file locks left by helpers and on-access scanners."""
+        for delay in (0, 0.05, 0.2, 0.5):
+            if delay:
+                time.sleep(delay)
+            try:
+                shutil.rmtree(folder)
+                return
+            except FileNotFoundError:
+                return
+            except OSError:
+                continue
+        logger.error("Could not remove staging folder %s. Close file handles and restart.", folder)
+
     def load_settings(self) -> AppSettings:
+        with self._lock:
+            return self._load_settings()
+
+    def _load_settings(self) -> AppSettings:
         """Load settings from /data/config.json, auto-creating defaults when missing or corrupt."""
         self.data_dir.mkdir(parents=True, exist_ok=True)
 
@@ -83,26 +125,35 @@ class ConfigManager:
             return defaults
 
         try:
-            raw_text = self.config_path.read_text(encoding="utf-8")
+            raw_text = self.config_path.read_text(encoding="utf-8-sig")
             raw_data = json.loads(raw_text)
+            if isinstance(raw_data, dict):
+                # Old installs may have saved an absolute path on another drive.
+                try:
+                    AppSettings(slides_output_dir=raw_data.get("slides_output_dir", "./data/exports"))
+                except ValidationError:
+                    raw_data.pop("slides_output_dir", None)
+                    logger.warning("Ignoring unsafe legacy export directory. Using data/exports.")
             return AppSettings.model_validate(raw_data)
-        except (OSError, json.JSONDecodeError, ValidationError) as exc:
+        except (UnicodeError, json.JSONDecodeError, ValidationError) as exc:
             logger.warning(
                 "Invalid or unreadable config at %s (%s); resetting to defaults.",
                 self.config_path,
                 exc,
             )
             backup_path = self.data_dir / "config.json.corrupt.bak"
-            try:
-                if self.config_path.exists():
-                    shutil.copy2(self.config_path, backup_path)
-            except OSError:
-                pass
+            if backup_path.exists() or backup_path.is_symlink():
+                backup_path = self.data_dir / f"config.{uuid.uuid4().hex}.corrupt.bak"
+            shutil.copy2(self.config_path, backup_path)
             defaults = AppSettings()
             self.save_settings(defaults)
             return defaults
 
     def save_settings(self, settings: AppSettings) -> AppSettings:
+        with self._lock:
+            return self._save_settings(settings)
+
+    def _save_settings(self, settings: AppSettings) -> AppSettings:
         """Atomically persist settings to /data/config.json."""
         self.data_dir.mkdir(parents=True, exist_ok=True)
         tmp_path = self.data_dir / f".config.{uuid.uuid4().hex}.tmp"
@@ -142,7 +193,12 @@ class ConfigManager:
         if not target.is_absolute():
             target = (self.base_dir / target).resolve()
 
-        if target.exists() and target.is_dir():
+        if (target.name.casefold() == fallback_dir.name.casefold()
+                and target.parent.name.casefold() == "resources"
+                and target.resolve().parent.name.casefold() == "resources"
+                and target.resolve().name.casefold() == fallback_dir.name.casefold()
+                and not target.resolve().is_relative_to(self.base_dir / "reference_v1_1")
+                and target.is_dir()):
             return target, False
 
         try:
@@ -211,7 +267,7 @@ class ConfigManager:
                 text=True,
                 encoding="utf-8",
                 errors="replace",
-                timeout=10,
+                timeout=20,
                 creationflags=CREATE_NO_WINDOW,
                 check=False,
             )
@@ -252,6 +308,7 @@ class ConfigManager:
             yt_dlp_ok=binaries["yt_dlp_ok"],
             ffmpeg_ok=binaries["ffmpeg_ok"],
             deno_ok=binaries["deno_ok"],
+            ffprobe_ok=(self.bin_dir / "ffprobe.exe").is_file(),
             yt_dlp_version=self.get_yt_dlp_version() if binaries["yt_dlp_ok"] else None,
             active_videos_dir=str(resolved.videos_dir),
             active_audio_dir=str(resolved.audio_dir),

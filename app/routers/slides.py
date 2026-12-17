@@ -20,6 +20,14 @@ from app.services.slide_generator import SlideGeneratorError, SlideGeneratorServ
 router = APIRouter(prefix="/api/slides", tags=["slides"])
 
 
+def read_upload(file: UploadFile) -> bytes:
+    limit = 25 * 1024**2
+    data = file.file.read(limit + 1)
+    if len(data) > limit:
+        raise SlideGeneratorError("Choose a file under 25 MB.", 413)
+    return data
+
+
 def get_slide_service(request: Request) -> SlideGeneratorService:
     """Retrieve the active SlideGeneratorService from FastAPI app state."""
     return request.app.state.slide_service
@@ -67,7 +75,7 @@ def upload_template(
     svc: SlideGeneratorService = Depends(get_slide_service),
 ) -> SlideTemplateInfo:
     """Validate and store a custom .pptx template inside /data/templates/."""
-    content = file.file.read()
+    content = read_upload(file)
     return svc.save_uploaded_template(file.filename or "", content)
 
 
@@ -80,7 +88,7 @@ def parse_bulletin_pdf(
     fname = (file.filename or "").lower()
     if not fname.endswith(".pdf"):
         raise SlideGeneratorError("Please upload a valid .pdf bulletin file.", 400)
-    raw_text = svc.extract_pdf_text(file.file.read())
+    raw_text = svc.extract_pdf_text(read_upload(file))
     return svc.preview_slides(SlidePreviewRequest(raw_text=raw_text))
 
 

@@ -67,8 +67,8 @@ def test_dev_mode_fallback_creates_data_dev_ew7_folders(tmp_path: Path) -> None:
 
 
 def test_real_ew7_folders_disable_dev_mode(tmp_path: Path) -> None:
-    real_videos = tmp_path / "EW7" / "Videos"
-    real_audio = tmp_path / "EW7" / "Audio"
+    real_videos = tmp_path / "EW7" / "Resources" / "Videos"
+    real_audio = tmp_path / "EW7" / "Resources" / "Audio"
     real_videos.mkdir(parents=True)
     real_audio.mkdir(parents=True)
 
@@ -86,7 +86,7 @@ def test_real_ew7_folders_disable_dev_mode(tmp_path: Path) -> None:
 
 
 def test_partial_missing_folder_triggers_dev_mode_for_missing_only(tmp_path: Path) -> None:
-    real_videos = tmp_path / "EW7" / "Videos"
+    real_videos = tmp_path / "EW7" / "Resources" / "Videos"
     real_videos.mkdir(parents=True)
 
     mgr = ConfigManager(base_dir=tmp_path)

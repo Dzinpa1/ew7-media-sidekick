@@ -58,8 +58,8 @@ def test_health_endpoint_reports_missing_binaries(tmp_path: Path) -> None:
 
 def test_settings_get_and_post_persists_and_toggles_dev_mode(tmp_path: Path) -> None:
     client, mgr = _make_client(tmp_path, with_bins=True)
-    real_videos = tmp_path / "RealEW7" / "Videos"
-    real_audio = tmp_path / "RealEW7" / "Audio"
+    real_videos = tmp_path / "RealEW7" / "Resources" / "Videos"
+    real_audio = tmp_path / "RealEW7" / "Resources" / "Audio"
     real_videos.mkdir(parents=True)
     real_audio.mkdir(parents=True)
 

@@ -3,17 +3,22 @@
 from __future__ import annotations
 
 import errno
+import ipaddress
 import json
 import logging
 import os
 import re
 import shutil
+import signal
 import subprocess
 import threading
+import time
 import uuid
+from collections.abc import Callable
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Literal
+from typing import Any, Literal
 from urllib.parse import urlparse
 
 from app.config import ConfigManager
@@ -24,6 +29,7 @@ from app.models import (
     MediaSearchItem,
     YtDlpUpdateResponse,
 )
+from app.progress import register_job
 
 logger = logging.getLogger(__name__)
 
@@ -38,7 +44,8 @@ RESERVED_WINDOWS_NAMES = {
     "CON",
     "PRN",
     "AUX",
-    "NUL",
+    "NUL", "CONIN$", "CONOUT$", "CLOCK$",
+    *(f"{prefix}{n}" for prefix in ("COM", "LPT") for n in "¹²³"),
     *(f"COM{i}" for i in range(1, 10)),
     *(f"LPT{i}" for i in range(1, 10)),
 }
@@ -66,12 +73,13 @@ def sanitize_filename(title: str, max_len: int = 120) -> str:
     if not cleaned:
         return "media_download"
 
-    if cleaned.upper() in RESERVED_WINDOWS_NAMES:
-        cleaned = f"{cleaned}_media"
+    stem, dot, rest = cleaned.partition(".")
+    if stem.rstrip().upper() in RESERVED_WINDOWS_NAMES:
+        cleaned = f"{stem.rstrip()}_media{dot}{rest}"
         if len(cleaned) > max_len:
             cleaned = cleaned[:max_len].rstrip(" .")
 
-    return cleaned
+    return cleaned.encode("utf-16-le")[:max_len*2].decode("utf-16-le", "ignore").rstrip(" .")
 
 
 def validate_media_url(url: str) -> str:
@@ -80,14 +88,24 @@ def validate_media_url(url: str) -> str:
     if not cleaned or any(ch.isspace() for ch in cleaned):
         raise MediaEngineError("Please enter a valid http:// or https:// media URL.", 422)
 
-    parsed = urlparse(cleaned)
-    if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc:
-        raise MediaEngineError("URL must start with http:// or https:// and include a valid host.", 422)
-
-    host = parsed.hostname or ""
-    if not host or ("." not in host and host != "localhost"):
-        raise MediaEngineError("URL host appears invalid.", 422)
-
+    try:
+        parsed = urlparse(cleaned)
+        host = (parsed.hostname or "").lower().rstrip(".")
+        if (parsed.scheme not in {"http", "https"} or parsed.username is not None
+                or "\\" in cleaned or any(ord(ch) < 32 for ch in cleaned)
+                or parsed.port == 0 or len(cleaned) > 4096 or "%" in host):
+            raise ValueError
+        try:
+            addr = ipaddress.ip_address(host)
+        except ValueError:
+            if ("." not in host or host.endswith((".local", ".localhost", ".internal"))
+                    or not re.fullmatch(r"[a-z0-9.-]+\.[a-z][a-z0-9-]*", host.encode("idna").decode())):
+                raise ValueError from None
+        else:
+            if not addr.is_global or addr.is_multicast:
+                raise ValueError
+    except (ValueError, UnicodeError) as exc:
+        raise MediaEngineError("Enter a public HTTP or HTTPS media link without login details.", 422) from exc
     return cleaned
 
 
@@ -130,7 +148,7 @@ def validate_trim_range(start_time: str | None, end_time: str | None) -> tuple[f
     """Validate optional Start/End timestamps and ensure End > Start."""
     start_sec = parse_timestamp(start_time)
     end_sec = parse_timestamp(end_time)
-    if start_sec is not None and end_sec is not None and end_sec <= start_sec:
+    if end_sec is not None and end_sec <= (start_sec or 0):
         raise MediaEngineError("End timestamp must be greater than Start timestamp.", 422)
     return start_sec, end_sec
 
@@ -189,7 +207,7 @@ def resolve_unique_destination(
     """Return a collision-safe destination path (Title.mp4 -> Title (2).mp4)."""
     clean_base = sanitize_filename(base_name, max_len=max_base_len)
     candidate = target_dir / f"{clean_base}{ext}"
-    if not candidate.exists():
+    if not os.path.lexists(candidate):
         return candidate
 
     counter = 2
@@ -197,12 +215,21 @@ def resolve_unique_destination(
         suffix = f" ({counter})"
         trimmed = clean_base[: max(1, max_base_len - len(suffix))].rstrip(" .")
         candidate = target_dir / f"{trimmed}{suffix}{ext}"
-        if not candidate.exists():
+        if not os.path.lexists(candidate):
             return candidate
         counter += 1
 
 
+_delivery_lock = threading.Lock()
+
+
 def atomic_deliver(src: Path, dest_dir: Path, base_name: str, ext: str) -> Path:
+    """Serialize filename selection through publication across all booth workers."""
+    with _delivery_lock:
+        return _deliver(src, dest_dir, base_name, ext)
+
+
+def _deliver(src: Path, dest_dir: Path, base_name: str, ext: str) -> Path:
     """Atomically deliver staged file into EW7 folder without overwriting locked files."""
     dest_dir.mkdir(parents=True, exist_ok=True)
     dest = resolve_unique_destination(dest_dir, base_name, ext)
@@ -211,11 +238,11 @@ def atomic_deliver(src: Path, dest_dir: Path, base_name: str, ext: str) -> Path:
         os.replace(src, dest)
         return dest
     except OSError as exc:
-        if exc.errno != errno.EXDEV:
+        if exc.errno != errno.EXDEV and getattr(exc, "winerror", None) != 17:
             raise
 
     # Cross-drive atomic fallback: copy to hidden non-media .ew7tmp then os.replace
-    staging = dest_dir / f".{dest.stem}.{uuid.uuid4().hex[:8]}.ew7tmp"
+    staging = dest_dir / f".{uuid.uuid4().hex}.ew7tmp"
     try:
         shutil.copy2(src, staging)
         os.replace(staging, dest)
@@ -238,7 +265,8 @@ def build_ytdlp_base_args(bin_dir: Path) -> list[str]:
     yt_dlp = bin_dir / "yt-dlp.exe"
     deno = bin_dir / "deno.exe"
     return [
-        str(yt_dlp),
+        str(yt_dlp), "--ignore-config", "--no-cache-dir", "--socket-timeout", "20",
+        "--retries", "2", "--fragment-retries", "2",
         "--ffmpeg-location",
         str(bin_dir),
         "--js-runtimes",
@@ -256,7 +284,7 @@ def build_ytdlp_download_command(
     cmd = [
         *build_ytdlp_base_args(bin_dir),
         "--no-playlist",
-        "--newline",
+        "--newline", "--playlist-items", "1",
         "--progress-template",
         "download:EW7PROG|%(progress._percent_str)s|%(progress._speed_str)s",
         "--no-warnings",
@@ -313,24 +341,25 @@ def build_ffmpeg_command(
 ) -> list[str]:
     """Build FFmpeg optimization command with fast H.264 copy path and EW7 codec guarantees."""
     ffmpeg = bin_dir / "ffmpeg.exe"
-    cmd: list[str] = [str(ffmpeg), "-y", "-hide_banner", "-loglevel", "error"]
+    cmd: list[str] = [str(ffmpeg), "-y", "-hide_banner", "-nostdin", "-abort_on", "empty_output", "-loglevel", "error"]
 
     if start_sec is not None:
         cmd.extend(["-ss", format_ffmpeg_timestamp(start_sec)])
 
-    cmd.extend(["-i", str(input_path)])
+    cmd.extend(["-protocol_whitelist", "file,pipe", "-i", str(input_path)])
 
     if end_sec is not None:
         duration = end_sec - (start_sec or 0.0)
         cmd.extend(["-t", format_ffmpeg_timestamp(duration)])
 
     if preset == "mp3":
-        cmd.append("-vn")
+        cmd.extend(["-vn", "-map", "0:a:0"])
         if loudnorm:
             cmd.extend(["-af", "loudnorm=I=-16:TP=-1.5:LRA=11"])
         cmd.extend(["-c:a", "libmp3lame", "-q:a", "2", str(output_path)])
         return cmd
 
+    cmd.extend(["-map", "0:V:0", "-map", "0:a:0?"])
     has_trim = start_sec is not None or end_sec is not None
     is_h264 = (video_codec or "").lower() == "h264"
     is_aac = (audio_codec or "").lower() == "aac"
@@ -352,11 +381,11 @@ def build_ffmpeg_command(
         )
 
     if loudnorm:
-        cmd.extend(["-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-c:a", "aac", "-b:a", "192k"])
+        cmd.extend(["-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-c:a", "aac", "-ar", "48000", "-b:a", "192k"])
     elif is_aac and not has_trim:
         cmd.extend(["-c:a", "copy"])
     else:
-        cmd.extend(["-c:a", "aac", "-b:a", "192k"])
+        cmd.extend(["-c:a", "aac", "-ar", "48000", "-b:a", "192k"])
 
     cmd.extend(["-movflags", "+faststart", str(output_path)])
     return cmd
@@ -396,9 +425,57 @@ class JobState:
             )
             self.event = evt
             self.history.append(evt)
+            del self.history[:-64]
             self.done = done
             self.version += 1
             self.condition.notify_all()
+
+
+DOWNLOAD_TIMEOUT = 900
+
+
+def _terminate_download(proc):
+    try:
+        if os.name == "nt":
+            subprocess.run([str(Path(os.environ["SystemRoot"]) / "System32/taskkill.exe"),
+                            "/PID", str(proc.pid), "/T", "/F"],
+                           timeout=8, check=False, capture_output=True, creationflags=CREATE_NO_WINDOW)
+        else:
+            os.killpg(proc.pid, signal.SIGKILL)
+    except (OSError, subprocess.SubprocessError):
+        logger.warning("Could not terminate media helper tree.")
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+
+
+@contextmanager
+def download_process(command, env):
+    proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        stdin=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace",
+        start_new_session=os.name != "nt", creationflags=CREATE_NO_WINDOW, env=env)
+    expired = threading.Event()
+
+    def expire():
+        expired.set()
+        _terminate_download(proc)
+
+    timer = threading.Timer(DOWNLOAD_TIMEOUT, expire)
+    timer.daemon = True
+    timer.start()
+    try:
+        yield proc
+    except BaseException:
+        _terminate_download(proc)
+        proc.wait()
+        raise
+    finally:
+        timer.cancel()
+        timer.join()
+        if proc.stdout is not None:
+            proc.stdout.close()
+    if expired.is_set():
+        raise MediaEngineError("Download timed out. Check the network and try again.", 504)
 
 
 class MediaEngine:
@@ -410,6 +487,23 @@ class MediaEngine:
         self._jobs_lock = threading.Lock()
         self._active_sync_downloads = 0
         self._update_lock = threading.Lock()
+
+    def check_idle_updater(self):
+        if self._update_lock.locked():
+            raise MediaEngineError("Media update in progress. Try again shortly.", 409)
+
+    @contextmanager
+    def _using_tool(self):
+        with self._jobs_lock:
+            self.check_idle_updater()
+            if self._active_sync_downloads >= 6:
+                raise MediaEngineError("Media tools busy. Try again shortly.", 409)
+            self._active_sync_downloads += 1
+        try:
+            yield
+        finally:
+            with self._jobs_lock:
+                self._active_sync_downloads -= 1
 
     def has_active_jobs(self) -> bool:
         """Return True if any download job or synchronous batch download is currently running."""
@@ -474,7 +568,8 @@ class MediaEngine:
             "--no-warnings",
             f"ytsearch{limit}:{cleaned_query}",
         ]
-        result = self._run_subprocess(cmd, timeout=45)
+        with self._using_tool():
+            result = self._run_subprocess(cmd, timeout=45)
         if result.returncode != 0 and not result.stdout.strip():
             err_msg = (result.stderr or "").strip().splitlines()
             detail = err_msg[-1] if err_msg else "YouTube search failed."
@@ -533,7 +628,8 @@ class MediaEngine:
             "--no-warnings",
             valid_url,
         ]
-        result = self._run_subprocess(cmd, timeout=45)
+        with self._using_tool():
+            result = self._run_subprocess(cmd, timeout=45)
         if result.returncode != 0 or not result.stdout.strip():
             err_lines = (result.stderr or "").strip().splitlines()
             detail = err_lines[-1] if err_lines else "Could not inspect the provided URL."
@@ -612,7 +708,8 @@ class MediaEngine:
         job.push("Searching", percent=0.0)
 
         with self._jobs_lock:
-            self._jobs[job_id] = job
+            self.check_idle_updater()
+            register_job(self._jobs, job, limit=2, retained=24)
 
         worker = threading.Thread(
             target=self._run_download_pipeline,
@@ -625,10 +722,15 @@ class MediaEngine:
                 "loudnorm": use_loudnorm,
                 "title_override": request.title_override,
             },
-            daemon=True,
+            daemon=False,
             name=f"media-job-{job_id}",
         )
-        worker.start()
+        try:
+            worker.start()
+        except RuntimeError:
+            with self._jobs_lock:
+                self._jobs.pop(job_id, None)
+            raise
         return job
 
     def execute_download_sync(
@@ -648,17 +750,22 @@ class MediaEngine:
         self._require_binaries(need_ffmpeg=True)
 
         run_id = job_id or uuid.uuid4().hex[:12]
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", run_id):
+            raise MediaEngineError("Invalid media job.", 422)
         job_dir = self.config_manager.temp_dir / run_id
+        created = False
 
         def _emit(status: str, pct: float, speed: str = "") -> None:
             if on_progress is not None:
                 on_progress(status, pct, speed)
 
         with self._jobs_lock:
+            self.check_idle_updater()
             self._active_sync_downloads += 1
 
         try:
-            job_dir.mkdir(parents=True, exist_ok=True)
+            job_dir.mkdir(parents=True, exist_ok=False)
+            created = True
 
             resolved_dirs = self.config_manager.resolve_media_dirs()
             target_dir = resolved_dirs.audio_dir if preset == "mp3" else resolved_dirs.videos_dir
@@ -685,37 +792,27 @@ class MediaEngine:
             )
 
             _emit("Downloading", 8.0, "")
-            proc = subprocess.Popen(
-                dl_cmd,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                creationflags=CREATE_NO_WINDOW,
-                env=self._subprocess_env(),
-            )
+            with download_process(dl_cmd, self._subprocess_env()) as proc:
+                last_output_line = ""
+                assert proc.stdout is not None
+                for raw_line in proc.stdout:
+                    line = raw_line.strip()
+                    if not line:
+                        continue
+                    if line.startswith("EW7PROG|"):
+                        parts = line.split("|")
+                        pct_match = PERCENT_RE.search(parts[1]) if len(parts) > 1 else None
+                        speed = parts[2].strip() if len(parts) > 2 else ""
+                        if speed.upper() in {"NA", "N/A", "UNKNOWN"}:
+                            speed = ""
+                        if pct_match:
+                            raw_pct = float(pct_match.group(1))
+                            scaled = 8.0 + (raw_pct * 0.72)  # 8% -> 80% during download
+                            _emit("Downloading", scaled, speed)
+                    else:
+                        last_output_line = line
 
-            last_output_line = ""
-            assert proc.stdout is not None
-            for raw_line in proc.stdout:
-                line = raw_line.strip()
-                if not line:
-                    continue
-                if line.startswith("EW7PROG|"):
-                    parts = line.split("|")
-                    pct_match = PERCENT_RE.search(parts[1]) if len(parts) > 1 else None
-                    speed = parts[2].strip() if len(parts) > 2 else ""
-                    if speed.upper() in {"NA", "N/A", "UNKNOWN"}:
-                        speed = ""
-                    if pct_match:
-                        raw_pct = float(pct_match.group(1))
-                        scaled = 8.0 + (raw_pct * 0.72)  # 8% -> 80% during download
-                        _emit("Downloading", scaled, speed)
-                else:
-                    last_output_line = line
-
-            ret_code = proc.wait()
+                ret_code = proc.wait()
             if ret_code != 0:
                 raise MediaEngineError(last_output_line or "Download failed.", 400)
 
@@ -749,7 +846,7 @@ class MediaEngine:
                 loudnorm=loudnorm,
             )
             ff_result = self._run_subprocess(ffmpeg_cmd, timeout=600)
-            if ff_result.returncode != 0 or not optimized_path.is_file():
+            if ff_result.returncode != 0 or not optimized_path.is_file() or not optimized_path.stat().st_size:
                 err_lines = (ff_result.stderr or "").strip().splitlines()
                 detail = err_lines[-1] if err_lines else "FFmpeg optimization failed."
                 raise MediaEngineError(detail, 500)
@@ -758,8 +855,8 @@ class MediaEngine:
             final_path = atomic_deliver(optimized_path, target_dir, safe_base, ext)
             return final_path
         finally:
-            if job_dir.exists():
-                shutil.rmtree(job_dir, ignore_errors=True)
+            if created and job_dir.exists():
+                self.config_manager.clear_staging(job_dir)
             with self._jobs_lock:
                 self._active_sync_downloads = max(0, self._active_sync_downloads - 1)
 
@@ -795,9 +892,9 @@ class MediaEngine:
         except MediaEngineError as exc:
             logger.warning("Download job %s failed: %s", job.job_id, exc.message)
             job.push("Error", speed="", error=exc.message, done=True)
-        except Exception as exc:  # pragma: no cover - defensive booth safeguard
-            logger.exception("Unexpected failure in download job %s: %s", job.job_id, exc)
-            job.push("Error", speed="", error=f"Unexpected media error: {exc}", done=True)
+        except Exception:  # pragma: no cover - defensive booth safeguard
+            logger.exception("Unexpected failure in download job %s", job.job_id)
+            job.push("Error", speed="", error="Media could not be saved. Check the booth console.", done=True)
 
     def _cleanup_updater_artifacts(self) -> None:
         """Remove partial or temporary yt-dlp updater files inside /bin after a failed update."""
@@ -824,6 +921,8 @@ class MediaEngine:
                 status_code=409,
             )
 
+        backup = None
+        verified = False
         try:
             if self.has_active_jobs() or (active_batch_check is not None and active_batch_check()):
                 raise MediaEngineError(
@@ -836,13 +935,21 @@ class MediaEngine:
                 raise MediaEngineError("Portable ./bin/yt-dlp.exe was not found.", status_code=503)
 
             old_version = self.config_manager.get_yt_dlp_version(force_refresh=True)
-            cmd = [str(yt_dlp), "-U"]
+            # Keep our own recovery copy even if the updater renames the original.
+            candidate = yt_dlp.with_name(f".recovery-{uuid.uuid4().hex}.bak")
+            try:
+                shutil.copy2(yt_dlp, candidate)
+            except OSError:
+                candidate.unlink(missing_ok=True)
+                raise
+            backup = candidate
+            cmd = [str(yt_dlp), "--ignore-config", "-U"]
 
             try:
                 res = self._run_subprocess(cmd, timeout=60)
             except MediaEngineError as exc:
                 self._cleanup_updater_artifacts()
-                new_version = self.config_manager.get_yt_dlp_version(force_refresh=True)
+                new_version = old_version
                 is_timeout = exc.status_code == 504
                 return YtDlpUpdateResponse(
                     status="offline" if is_timeout else "error",
@@ -863,7 +970,7 @@ class MediaEngine:
 
             if res.returncode != 0:
                 self._cleanup_updater_artifacts()
-                new_version = self.config_manager.get_yt_dlp_version(force_refresh=True)
+                new_version = old_version
                 offline_markers = (
                     "unable to download",
                     "getaddrinfo",
@@ -893,6 +1000,10 @@ class MediaEngine:
                 )
 
             new_version = self.config_manager.get_yt_dlp_version(force_refresh=True)
+            if not new_version:
+                return YtDlpUpdateResponse(status="error", old_version=old_version, new_version=old_version,
+                                          message="Update did not pass the version check. Previous version restored.")
+            verified = True
             if "up to date" in lower_out or (
                 old_version and new_version and old_version == new_version and "updated yt-dlp" not in lower_out
             ):
@@ -916,5 +1027,26 @@ class MediaEngine:
                 output=combined,
             )
         finally:
-            self.config_manager.get_yt_dlp_version(force_refresh=True)
-            self._update_lock.release()
+            try:
+                if backup is not None:
+                    if verified:
+                        try:
+                            backup.unlink(missing_ok=True)
+                        except OSError:
+                            logger.warning("Could not delete yt-dlp recovery copy %s", backup)
+                    else:
+                        restored = False
+                        for delay in (0.0, 0.1, 0.3, 0.6):
+                            if delay:
+                                time.sleep(delay)
+                            try:
+                                os.replace(backup, yt_dlp)
+                                restored = True
+                                break
+                            except OSError:
+                                continue
+                        if not restored:
+                            logger.error("Could not restore yt-dlp from recovery copy %s", backup)
+                        self.config_manager.invalidate_yt_dlp_version_cache()
+            finally:
+                self._update_lock.release()

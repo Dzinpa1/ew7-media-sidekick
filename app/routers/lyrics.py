@@ -31,16 +31,21 @@ def get_vault(request: Request) -> SongsVault:
 
 @router.get("/search", response_model=LyricsSearchResponse)
 def search_lyrics(
-    q: str = Query(default="", description="Song title, artist, or chorus line"),
+    q: str = Query(default="", max_length=240, description="Song title, artist, or chorus line"),
     engine: LyricsEngine = Depends(get_lyrics_engine),
 ) -> LyricsSearchResponse:
     """Search Local Vault first, then LRCLIB, then DDGS web fallback (threadpool-safe)."""
     return engine.search_lyrics(q)
 
 
+@router.get("/vault/count")
+def vault_count(vault: SongsVault = Depends(get_vault)) -> dict[str, int]:
+    return {"count": vault.count_songs()}
+
+
 @router.get("/vault", response_model=list[VaultSongResponse])
 def list_vault_songs(
-    q: str = Query(default="", description="Optional offline vault filter"),
+    q: str = Query(default="", max_length=240, description="Optional offline vault filter"),
     vault: SongsVault = Depends(get_vault),
 ) -> list[VaultSongResponse]:
     """List saved songs from /data/vault.db, optionally filtered offline."""

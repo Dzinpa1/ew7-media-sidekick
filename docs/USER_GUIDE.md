@@ -1,115 +1,62 @@
-# EasyWorship 7 Media Sidekick — Volunteer User Guide
+# Volunteer guide
 
-This guide walks media booth volunteers through everyday Saturday prep and live Sunday service workflows across all 4 tabs.
+Start on the projection PC by double-clicking the **EW7 Media Sidekick** Desktop icon (or `start_sidekick.bat`). Sidekick starts quietly in the Windows system tray (no Command Prompt stays open) and opens your browser automatically once ready. Double-clicking the icon while Sidekick is already running simply reopens the browser tab. Right-click the tray icon to reopen the app, toggle **Start with Windows**, open the `data` folder, view `data\sidekick.log`, or **Exit Sidekick**. Select Help for a short offline guide, and use the theme button for a dark booth or bright rehearsal room.
 
----
+## Lyrics Rescue
 
-## Getting Started & Understanding the Top Bar
+1. Enter a title, artist or chorus and press Enter. **Search vault** works without a connection. It accepts common typing variations. **Browse vault** shows up to 200 recently saved songs. The number on the button counts the whole vault.
+2. Check the selected song and artist. A single result can fill an empty editor. If there is no match, paste the lyrics or choose **Search online**. Online results can contain mistakes. Check every line.
+3. Enter a meaningful title. Songs with the same normalized title and artist share a record. Use different artist or choir names to keep distinct versions. Without a title, Sidekick uses the first suitable lyric line.
+4. Pick two or four lines per slide. Leave an empty line where a new slide must begin. Hide section labels removes lines like [Chorus]. Turn off cleaning to keep all capitals and trailing punctuation.
+5. Tap a Ghanaian letter above the lyrics to insert it at the cursor. Leave **Simplify ɛ, ɔ, ŋ** off unless the display font lacks those letters. Simplification affects projection text. The vault keeps the original words.
+6. Compare the preview with the worship leader’s version. Use **Copy for EasyWorship**, then paste in the EasyWorship song editor with Ctrl + V. Check the breaks and save there.
 
-1. Double-click **`start_sidekick.bat`** inside `C:\EW7-Sidekick\` (or use your Desktop shortcut).
-2. Your browser opens automatically to **`http://127.0.0.1:8000`**.
-3. Check the status badges in the top-right header:
-   - **`EW7 Ready` (Green):** EasyWorship's `Resources\Videos` and `Resources\Audio` folders are connected and writable.
-   - **`DEV MODE` (Yellow):** EasyWorship's configured folders were not found on this PC, so downloads safely go to `.\data\dev_ew7\`. On the church PC, open **Settings** to confirm your EasyWorship profile's `Resources\Videos` and `Resources\Audio` paths.
-   - **`Folder Error` (Red):** The active output folder cannot be written to. Check folder permissions or path spelling in **Settings**.
-   - **`yt-dlp <version>`, `FFmpeg`, `Deno` (Green):** All portable media binaries inside `/bin` are detected.
-   - **Light / Dark Button:** Switch between low-glare Dark Booth mode (default) and bright Light mode for daytime prep. Your choice is remembered automatically.
+**Save to Vault** keeps the original words. **Copy** also attempts a save after clipboard success. If the save fails, the clipboard may still be ready. **Export .txt** saves to the vault and writes UTF-8 text under the configured data folder. Existing filenames receive a number. If an export fails, check the vault before repeating it.
 
----
+| Key | Action |
+| --- | --- |
+| / outside a form field | Focus lyric search |
+| Ctrl + Enter on Lyrics | Format and copy |
+| Left, Right, Home, End on the tab bar | Move between workspaces |
+| Escape | Close Settings or Help |
 
-## Tab 1 — Smart Lyrics Rescue & Offline Vault
+## Video and audio
 
-Use Tab 1 whenever a worship leader calls a song live or you want to clean lyrics for EasyWorship 7.
+Check the active paths before downloading. A yellow DEV MODE badge means a path is missing or unsuitable. The corresponding file will go to `data\dev_ew7\Videos` or `data\dev_ew7\Audio`. Correct the paths in Settings before relying on automatic pickup.
 
-### Finding Lyrics
-1. Type a **song title**, **artist**, or even a **chorus line** (English, Twi, Ga, or Ewe) and click **Search Lyrics**.
-2. Sidekick searches in this exact order:
-   1. **Local Vault (`Local Vault` green badge):** Instant offline hits from `/data/vault.db`. Spelling variations and Ghanaian diacritics match automatically (e.g., searching `Mekra` finds `Mɛkra Nyi Awurade Ayɛ`).
-   2. **LRCLIB (`LRCLIB` blue badge):** Fast online lyrics lookup for international worship and mainstream gospel.
-   3. **Web Fallback (`Web` amber badge):** Runs automatically if LRCLIB has no matches.
-3. Click **Browse Vault (N)** anytime to view all songs stored offline on the booth PC.
+1. With internet available, paste a trusted public link or search YouTube. Inspect the title, channel and duration. Select the right result.
+2. Choose 720p for quick preparation, 1080p for larger video or MP3 for audio. Available quality depends on the source. Enter optional trim times as minutes and seconds, for example `00:15` to `02:30`. End must follow start.
+3. Leave audio leveling on for consistent volume. Audition the result at the desk before unmuting the auditorium.
+4. Start the drop once. Wait for **File saved** and confirm the actual file plays in EasyWorship. If progress disconnects, check the destination before retrying.
 
-### Cleaning & Pasting Into EasyWorship 7
-1. Click any search result — or click **New / Clear** and type/paste a local Ghanaian chorus directly into the **Raw Lyrics Editor** on the left.
-2. Adjust the **Projection Hygiene** controls above the editor (live slide cards update automatically on the right):
-   - **Strip `[Headers]` (ON):** Removes `[Verse 1]`, `[Chorus]`, `[Bridge]`, etc., while keeping stanza breaks clean.
-   - **Slide Grouping (`2 lines` / `4 lines`):** Controls how many lines appear on each EasyWorship slide separated by blank lines (`\n\n`).
-   - **Clean Caps & Punctuation (ON):** Converts shouting `ALL CAPS` lines to readable sentence case (preserving worship & Ghanaian proper nouns like `God`, `Lord`, `Jesus`, `Onyame`, `Nyankopɔn`, `Yesu`, `Kristo`, `Awurade`, `Hallelujah`, `Amen`) and trims trailing commas/periods.
-   - **ASCII Fallback (`ɛ→e, ɔ→o, ŋ→n`):** Leave **OFF** to keep authentic Ghanaian UTF-8 characters. Turn **ON** only if your EasyWorship font shows missing-character boxes.
-3. Click **Copy for EasyWorship**:
-   - Copies the exact `\n\n` slide-formatted text to the clipboard (works on `127.0.0.1` and over church LAN HTTP).
-   - Automatically saves the song into `/data/vault.db` so the booth never has to search for it again.
-   - Switch to EasyWorship 7 → New Song → press **`Ctrl+V`**.
-4. Optional buttons:
-   - **Export `.txt`:** Saves a clean `.txt` file into `/data/exports/` and updates the Vault.
-   - **Save to Vault:** Saves your edits without copying.
+## WhatsApp setlist
 
-### Emergency Bridge ("Grab Lyric Video Instead")
-If a search returns **0 results**, Sidekick displays a yellow **"Grab Lyric Video Instead"** button. Clicking it jumps straight to **Tab 2**, fills `<song> lyric video`, and starts a YouTube search immediately.
+Paste one service at a time. Choose **Review setlist**. Parsing removes common chat headers, repeated entries and greetings. Compare the list with the original. Add missing entries and correct any titles, item types, URLs or trim times. Use up to 60 items per batch.
 
----
+**Vault only** starts checked. Uncheck media links for offline use. For online preparation turn Vault only off and confirm the chosen titles and links can be sent to external services. Run the checked items once. Sidekick works through them in order. A failed row does not cancel the next.
 
-## Tab 2 — Video & Audio Dropper
+Check **Needs Review** manually in Lyrics Rescue. Ambiguous titles and fuzzy matches need an operator decision. Use a completed song’s copy or editor action. Uncheck successful rows before retrying others.
 
-Use Tab 2 to drop lyric videos, sermon bumpers, announcements, or MP3 backing tracks straight into EasyWorship 7 without leaving the browser.
+## IPHC slides
 
-1. **Dual Input Box:**
-   - **Paste a direct link** (YouTube, etc.) → mode switches automatically to **`URL Mode • Direct media inspect`**. Click **Inspect URL**.
-   - **Type a search query** (e.g., `Way Maker Sinach lyric video`) → mode stays **`Search Mode • Top 5 YouTube results`**. Click **Search YouTube** to see thumbnails, channels, and durations.
-2. **Choose Output Settings:**
-   - **720p Live Rescue (MP4)** *(Default)*: Fast download for Sunday rescues, guaranteed H.264 + AAC so EasyWorship never shows a black screen.
-   - **1080p Prep (MP4):** Higher resolution H.264 + AAC for Saturday rehearsal prep.
-   - **Audio Only (MP3):** Drops a clean `.mp3` directly into EasyWorship's `Resources\Audio` folder.
-   - **Trim Start / End (Optional):** Enter `MM:SS` or `HH:MM:SS` (e.g., `00:15` to `04:30`) to clip intros/outros before dropping.
-   - **Level Audio (`loudnorm`):** Keep checked to normalize volume and prevent sudden auditorium spikes.
-3. Click **Drop** (on a search card) or **Drop to EasyWorship** (on the inspected card).
-4. Watch the live progress bar (`Searching` → `Downloading` → `Optimizing for EW7` → **`Ready in EasyWorship!`**).
-   - Files are processed inside `/temp` and moved atomically into EasyWorship only when 100% finished.
-   - Existing files are never overwritten — duplicates are saved safely as `Title (2).mp4`.
+1. Use **Load Sample** in an empty workspace to learn the format. For a service use a selectable-text PDF or paste text with the headings below.
+2. Choose the default IPHC template or upload a trusted .pptx based on it. A generic presentation may lack required slide styles.
+3. Select **Preview slides**. Check the title, date, point order, KJV text and overflow warnings. If a reference changes, Sidekick clears its old verse. **Re-Check Edits** looks up the new verse. Verify missing passages manually.
+4. Use **Build PowerPoint**. By default the title and prayer points go into one deck and confessions into another. Open the reported files in PowerPoint to inspect line breaks and contrast.
 
----
+```text
+SERMON OF THE WEEK
+Title: A Grateful Heart
 
-## Tab 3 — WhatsApp Setlist Batch Prep
+PRAYER POINTS FOR THE WEEK
+1. Give thanks for the church. (Ps. 100:4)
 
-Use Tab 3 on Saturday night when the worship leader sends the Sunday setlist in WhatsApp.
+CONFESSIONS FOR THE WEEK
+We will give thanks together.
+```
 
-1. Copy the raw WhatsApp message (timestamps, sender names, emojis, song titles, and YouTube links — no manual cleanup needed).
-2. Paste it into **1. Paste Raw WhatsApp Message** and click **Parse Setlist**.
-   - Parsing is **100% offline** — nothing downloads yet.
-3. Review **2. Confirmation Checklist**:
-   - Uncheck any item you don't need, edit titles/URLs inline, or click `×` to delete stray lines.
-   - Songs show **`In Local Vault`** (green) or **`Will Fetch Online`** (blue).
-   - Switch any row between `Song (Lyrics)`, `Video 720p (MP4)`, `Video 1080p (MP4)`, or `Audio Only (MP3)`, and add optional Start/End trim times on media rows.
-4. Click **Run Prep Batch**:
-   - Checked items run **one by one** to keep the booth PC responsive.
-   - If one song misses or a video link is dead, Sidekick flags that row (`Needs Review` or `Failed`) and **continues processing the rest of the setlist**.
-5. After the batch finishes:
-   - Completed songs offer 1-click **Open in Lyrics Editor** (Tab 1) and **Copy for EasyWorship**.
-   - Missed songs (`Needs Review`) offer 1-click **Grab Lyric Video** (Tab 2).
+Save typography, template selection or correction rules before making detailed preview edits. A rule uses one line such as `Chur ch => Church`. Preview again after saving. Changes to the bulletin, template or saved rules invalidate the previous preview. Save work before reloading the browser.
 
----
+## Using a phone
 
-## Tab 4 — IPHC Order-of-Service Slide Generator
-
-Use Tab 4 to convert the weekly bulletin PDF (or pasted prayer points & confessions) into styled `.pptx` decks ready for EasyWorship 7.
-
-1. **Load Content:**
-   - Click **Upload Bulletin PDF** to extract Sermon Title, Prayer Points + Bible references, and Confessions automatically; **OR**
-   - Paste or edit text directly in the **Order-of-Service** box (click **Load Sample** to see the expected format).
-2. Confirm the **Deck Base Name** and **PowerPoint Template (`.pptx`)** (defaults to `IPHC_Prayer_Points_6_Slides_New Template.pptx`; click **Upload `.pptx`** to add custom templates to `/data/templates/`).
-3. Click **Preview Slides & Check Warnings**:
-   - Offline KJV scripture verses are automatically resolved from `kjv_bible.json` (no internet needed).
-   - Check the **Pre-Build Warnings** banner for missing verses, unmatched `corrections.txt` rules, blank slides, or text overflow.
-   - Fix any typo, scripture reference, or verse text directly inside the **Slide-by-Slide Preview Cards**, then click **Re-Check Edits**.
-4. Click **Generate `.pptx` Deck**:
-   - Outputs `<Name>_Prayer_Points.pptx` and `<Name>_Confessions.pptx` (or one combined deck if Split Decks is unchecked) into `/data/exports/`.
-5. Expand **3. Slide Rules, Typography & `corrections.txt`** anytime to tune max characters per confession slide, colors, font size bounds (`/data/slide_config.json`), or persistent bulletin typo rules (`wrong text => right text` in `/data/corrections.txt`).
-
----
-
-## Settings & 1-Click `yt-dlp` Maintenance
-
-Click **Settings** in the top bar to:
-- Update EasyWorship 7 `Videos` and `Audio` folder paths.
-- Set default slide grouping (`2` or `4` lines), default video preset (`720p` / `1080p` / `mp3`), `loudnorm`, `ASCII Fallback`, and `Allow LAN Access (0.0.0.0)`.
-- Click **Update yt-dlp Engine** whenever YouTube changes break video downloads. Sidekick safely blocks updates if a download or setlist batch is currently active, runs `./bin/yt-dlp.exe -U`, and refreshes the header version badge automatically.
+Ask the booth operator for the private LAN address and current sign-in (visible on the booth PC in **Settings** and in the system tray menu under **Show LAN Login...**). Exports and downloads land on the booth PC. Copy uses your phone’s clipboard. Open the saved song on the PC to paste into EasyWorship. Only the booth PC can change general Settings or update yt-dlp.

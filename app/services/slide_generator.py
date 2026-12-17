@@ -11,11 +11,13 @@ import copy
 import io
 import json
 import logging
-import math
 import os
 import re
 import shutil
+import textwrap
+import threading
 import uuid
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -281,6 +283,8 @@ def lookup_in_bible_data(reference: str, bible_data: list[dict[str, Any]]) -> st
     book_name = m.group(1).strip().lower()
     if book_name == "psalm":
         book_name = "psalms"
+    if len(m.group(2)) > 3 or len(m.group(3)) > 120:
+        return ""
     chap_idx = int(m.group(2)) - 1
     spec = m.group(3).strip()
 
@@ -293,21 +297,16 @@ def lookup_in_bible_data(reference: str, bible_data: list[dict[str, Any]]) -> st
         verses = chapters[chap_idx]
         out: list[str] = []
 
-        def add(v: int) -> None:
-            if 1 <= v <= len(verses):
-                out.append(re.sub(r"\{([^}]*)\}", r"\1", str(verses[v - 1])).strip())
-
         for part in spec.split(","):
-            part = part.strip()
-            if re.search(r"[-–]", part):
-                pieces = re.split(r"[-–]", part)
-                if len(pieces) >= 2 and pieces[0].strip().isdigit() and pieces[1].strip().isdigit():
-                    start_v, end_v = int(pieces[0]), int(pieces[1])
-                    if start_v <= end_v:
-                        for v in range(start_v, end_v + 1):
-                            add(v)
-            elif part.isdigit():
-                add(int(part))
+            match = re.fullmatch(r"\s*(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?\s*", part)
+            if not match:
+                return ""
+            start = int(match[1])
+            end = int(match[2] or match[1])
+            if not 1 <= start <= end <= len(verses):
+                return ""
+            for verse in verses[start-1:end]:
+                out.append(re.sub(r"\{([^}]*)\}", r"\1", str(verse)).strip())
         return " ".join(out)
     return ""
 
@@ -378,6 +377,8 @@ def clean_line(
     text = text.strip()
     for rule in rules:
         if rule.wrong in text:
+            if len(text) + text.count(rule.wrong) * (len(rule.right) - len(rule.wrong)) > 12000:
+                raise SlideGeneratorError("A line is too long after corrections. Split it or check the rules.", 422)
             text = text.replace(rule.wrong, rule.right)
             if matched_rules is not None:
                 matched_rules.add(f"{rule.wrong} => {rule.right}")
@@ -397,26 +398,13 @@ def split_sentences(text: str) -> list[str]:
 
 
 def chunk_sentences(sentences: list[str], max_chars: int) -> list[str]:
-    total = len(" ".join(sentences))
-    if total <= max_chars or len(sentences) <= 1:
-        return [" ".join(sentences)]
-    n = math.ceil(total / max_chars)
-    target = total / n
     chunks: list[str] = []
-    cur: list[str] = []
-    for s in sentences:
-        cur_len = len(" ".join(cur))
-        new_len = len(" ".join(cur + [s]))
-        if cur and len(chunks) < n - 1 and abs(cur_len - target) <= abs(new_len - target):
-            chunks.append(" ".join(cur))
-            cur = [s]
-        else:
-            cur.append(s)
-    if cur:
-        chunks.append(" ".join(cur))
-    if len(chunks) > 1 and len(chunks[-1]) < 45:
-        last = chunks.pop()
-        chunks[-1] = chunks[-1] + " " + last
+    for sentence in sentences:
+        for part in textwrap.wrap(sentence, max_chars, break_on_hyphens=False):
+            if chunks and len(chunks[-1]) + 1 + len(part) <= max_chars:
+                chunks[-1] += " " + part
+            else:
+                chunks.append(part)
     return chunks
 
 
@@ -521,6 +509,12 @@ def validate_template_file(template_path: Path) -> tuple[bool, list[str]]:
     if not template_path.is_file() or template_path.suffix.lower() != ".pptx":
         return False, list(REQUIRED_PROTOTYPE_STYLES)
     try:
+        with zipfile.ZipFile(template_path) as archive:
+            files = archive.infolist()
+            if len(files) > 2500 or sum(f.file_size for f in files) > 100 * 1024**2:
+                return False, ["template exceeds size limits"]
+            if any(f.filename.lower().endswith(("vbaproject.bin", ".exe")) for f in files):
+                return False, ["active content"]
         prs = Presentation(str(template_path))
         protos = find_prototypes(prs)
     except Exception:
@@ -546,7 +540,12 @@ def clone_slide(prs: Any, proto: Any) -> Any:
     tree = new.shapes._spTree
     for el in proto.shapes._spTree:
         if el.tag in (qn("p:sp"), qn("p:pic"), qn("p:grpSp"), qn("p:cxnSp")):
-            tree.append(copy.deepcopy(el))
+            shape = copy.deepcopy(el)
+            for blip in shape.iter(qn("a:blip")):
+                rid = blip.get(qn("r:embed"))
+                if rid:
+                    blip.set(qn("r:embed"), new.part.relate_to(proto.part.related_part(rid), RT.IMAGE))
+            tree.append(shape)
     return new
 
 
@@ -561,8 +560,12 @@ def _fill_paragraph(p: Any, text: str, size: float | None = None, lnspc: float |
         p.remove(extra)
     for br in p.findall(qn("a:br")):
         p.remove(br)
+    if not runs or runs[0].find(qn("a:t")) is None:
+        raise SlideGeneratorError("Template has an empty paragraph. Restore the IPHC prototype text.")
     r = runs[0]
     r.find(qn("a:t")).text = text
+    if r.find(qn("a:rPr")) is None:
+        r.insert(0, r.makeelement(qn("a:rPr"), {}))
     rpr = r.find(qn("a:rPr"))
     if rpr is not None and "err" in rpr.attrib:
         del rpr.attrib["err"]
@@ -787,7 +790,7 @@ def fill_point(slide: Any, item: SlideItem, config: SlideConfig) -> None:
                 break
 
     if choice is None:
-        choice = (float(config.point_font_min), float(max(12, config.verse_font_min - 2)))
+        choice = (float(config.point_font_min), float(config.verse_font_min))
     bs, vs = choice
     bh = body_h(bs)
     sh_ = scrip_h(vs) if has_ref else 0.0
@@ -872,6 +875,7 @@ class SlideGeneratorService:
     """Manages /data/slide_config.json, /data/corrections.txt, KJV lookups, preview, and .pptx builds."""
 
     def __init__(self, config_manager: ConfigManager) -> None:
+        self._cache_lock = threading.RLock()
         self.config_manager = config_manager
         self.slide_config_path = config_manager.data_dir / "slide_config.json"
         self.corrections_path = config_manager.data_dir / "corrections.txt"
@@ -913,22 +917,23 @@ class SlideGeneratorService:
             return defaults
 
         try:
-            raw = json.loads(self.slide_config_path.read_text(encoding="utf-8"))
+            raw = json.loads(self.slide_config_path.read_text(encoding="utf-8-sig"))
             return SlideConfig.model_validate(raw)
-        except (OSError, json.JSONDecodeError, ValidationError) as exc:
+        except (UnicodeError, json.JSONDecodeError, ValidationError) as exc:
             logger.warning("Corrupt /data/slide_config.json (%s); resetting to defaults.", exc)
             backup = self.config_manager.data_dir / "slide_config.json.corrupt.bak"
-            try:
-                shutil.copy2(self.slide_config_path, backup)
-            except OSError:
-                pass
+            if backup.exists() or backup.is_symlink():
+                backup = backup.with_name(f"slide_config.{uuid.uuid4().hex}.corrupt.bak")
+            shutil.copy2(self.slide_config_path, backup)
             defaults = SlideConfig()
             self.save_slide_config(defaults)
             return defaults
 
     def save_slide_config(self, config: SlideConfig) -> SlideConfig:
         if config.selected_template:
-            self._validate_safe_template_path_syntax(config.selected_template)
+            path = self.resolve_template_path(config.selected_template)
+            selected = "" if path == self.get_default_template_path() else path.relative_to(self.config_manager.base_dir).as_posix()
+            config = config.model_copy(update={"selected_template": selected})
         payload = json.dumps(config.model_dump(), indent=2) + "\n"
         self._atomic_write_text(self.slide_config_path, payload)
         return config
@@ -973,7 +978,7 @@ class SlideGeneratorService:
             return self._bible_data
         try:
             self._bible_data = json.loads(kjv_path.read_text(encoding="utf-8-sig"))
-        except (OSError, json.JSONDecodeError) as exc:
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
             logger.warning("Could not read KJV Bible JSON at %s: %s", kjv_path, exc)
             self._bible_data = []
         return self._bible_data
@@ -999,6 +1004,12 @@ class SlideGeneratorService:
         return vocab
 
     def fetch_scripture_text(self, reference: str) -> str:
+        with self._cache_lock:
+            if len(reference) > 240:
+                return ""
+            return self._fetch_scripture_text(reference)
+
+    def _fetch_scripture_text(self, reference: str) -> str:
         """Look up KJV verse offline (reading /data/bible_cache.json then kjv_bible.json)."""
         norm_ref = normalize_reference(reference)
         cache: dict[str, str] = {}
@@ -1007,7 +1018,7 @@ class SlideGeneratorService:
                 loaded = json.loads(self.bible_cache_path.read_text(encoding="utf-8"))
                 if isinstance(loaded, dict):
                     cache = {str(k): str(v) for k, v in loaded.items()}
-            except (OSError, json.JSONDecodeError):
+            except (OSError, UnicodeError, json.JSONDecodeError):
                 cache = {}
 
         if norm_ref in cache and cache[norm_ref]:
@@ -1042,6 +1053,10 @@ class SlideGeneratorService:
         cleaned = (raw_path or "").strip()
         if not cleaned:
             return
+        if "\\" in cleaned and os.name != "nt":
+            raise SlideGeneratorError("Select a local template from this PC.", 400)
+        if cleaned.startswith(("\\\\", "//")) or ":" in cleaned[len(Path(cleaned).drive):] or "\0" in cleaned:
+            raise SlideGeneratorError("Select a local template from this PC.", 400)
         if ".." in Path(cleaned).parts:
             raise SlideGeneratorError("Template path must not contain parent directory traversal ('..').", 400)
         if not cleaned.lower().endswith(".pptx"):
@@ -1056,7 +1071,11 @@ class SlideGeneratorService:
             self._validate_safe_template_path_syntax(chosen)
             p = Path(chosen)
             if not p.is_absolute():
-                p = (self.config_manager.base_dir / p).resolve()
+                p = self.config_manager.base_dir / p
+            if p == self.get_default_template_path():
+                return p
+            if p.parent != self.templates_dir or p.is_symlink() or p.resolve().parent != self.templates_dir:
+                raise SlideGeneratorError("Choose the default or a template in data/templates.", 400)
             return p
 
         return self.get_default_template_path()
@@ -1079,6 +1098,8 @@ class SlideGeneratorService:
             )
 
         for pptx_file in sorted(self.templates_dir.glob("*.pptx")):
+            if pptx_file.is_symlink():
+                continue
             valid, missing = validate_template_file(pptx_file)
             templates.append(
                 SlideTemplateInfo(
@@ -1091,7 +1112,10 @@ class SlideGeneratorService:
             )
 
         cfg = self.load_slide_config()
-        selected = cfg.selected_template.strip() or (str(default_path) if default_path else "")
+        try:
+            selected = str(self.resolve_template_path(cfg.selected_template) or "")
+        except SlideGeneratorError:
+            selected = str(default_path or "")
         return SlideTemplatesResponse(
             templates=templates,
             selected_template=selected,
@@ -1138,7 +1162,7 @@ class SlideGeneratorService:
             )
         finally:
             if job_dir.exists():
-                shutil.rmtree(job_dir, ignore_errors=True)
+                self.config_manager.clear_staging(job_dir)
 
     # --- PDF Extraction, Text Parsing & Pre-Build Validation ---
 
@@ -1148,7 +1172,16 @@ class SlideGeneratorService:
             raise SlideGeneratorError("Uploaded PDF file is empty.", 400)
         try:
             reader = pypdf.PdfReader(io.BytesIO(pdf_bytes))
-            return "\n".join((page.extract_text() or "") for page in reader.pages)
+            if len(reader.pages) > 50:
+                raise SlideGeneratorError("Use a bulletin with at most 50 pages.")
+            text = "\n".join((page.extract_text() or "") for page in reader.pages)
+            if not text.strip():
+                raise SlideGeneratorError("No selectable text found. Paste the bulletin text instead.")
+            if len(text) > 100000:
+                raise SlideGeneratorError("Use a shorter bulletin.")
+            return text
+        except SlideGeneratorError:
+            raise
         except Exception as exc:
             raise SlideGeneratorError(f"Could not read PDF file: {exc}", 400) from exc
 
@@ -1214,6 +1247,8 @@ class SlideGeneratorService:
                     if candidate and re.match(r"^\d+\.\s+", candidate):
                         points.append(candidate)
 
+        if len(points) > 245:
+            raise SlideGeneratorError("Split the bulletin into shorter sections.", 422)
         if points:
             slides.append(SlideItem(type="heading_points"))
             for idx, pt in enumerate(points, 1):
@@ -1221,10 +1256,12 @@ class SlideGeneratorService:
                 ref = ""
                 verse = ""
                 m = re.search(r"\(([^()]+)\)[\s._\-–—*'\"]*$", body)
-                if m and re.search(r"\d+:\d+", m.group(1)):
+                if m and len(m.group(1)) <= 240 and re.search(r"\d+:\d+", m.group(1)):
                     body = body[: m.start()].strip()
                     ref = normalize_reference(m.group(1))
                     verse = self.fetch_scripture_text(ref)
+                if len(body) > 12000 or len(ref) > 240 or len(verse) > 20000:
+                    raise SlideGeneratorError("Shorten the prayer point or scripture range.", 422)
                 slides.append(SlideItem(type="point", n=idx, body=body, ref=ref, verse=verse))
         else:
             warnings.append("No numbered prayer points (e.g. '1. Pray for ... (Ps. 91:11)') were detected.")
@@ -1239,7 +1276,7 @@ class SlideGeneratorService:
             paras = [norm_par(p) for p in re.split(r"\n\s*\n", cf_match.group(1).strip()) if norm_par(p)]
             chunks: list[str] = []
             for p in paras:
-                if chunks and len(p) < 45 and len(chunks[-1]) + len(p) < config.max_chars_text + 40:
+                if chunks and len(p) < 45 and len(chunks[-1]) + len(p) < config.max_chars_text:
                     chunks[-1] = chunks[-1] + " " + p
                 else:
                     chunks.extend(chunk_sentences(split_sentences(p), config.max_chars_text))
@@ -1351,6 +1388,8 @@ class SlideGeneratorService:
                 status_code=400,
             )
 
+        if len(slides) > 250:
+            raise SlideGeneratorError("Use at most 250 slides.", 422)
         # Quality checks (deduplicated preserving order)
         for w in self._validate_slides_quality(slides, config):
             if w not in warnings:
@@ -1408,11 +1447,7 @@ class SlideGeneratorService:
         split_decks = config.split_decks if request.split_decks is None else request.split_decks
         safe_deck_base = sanitize_filename(request.deck_name, max_len=95)
 
-        settings = self.config_manager.load_settings()
-        export_dir = Path(settings.slides_output_dir)
-        if not export_dir.is_absolute():
-            export_dir = (self.config_manager.base_dir / export_dir).resolve()
-        export_dir.mkdir(parents=True, exist_ok=True)
+        export_dir = self.config_manager.export_folder()
 
         conf_types = {"heading_confessions", "confession"}
         decks_to_build: list[tuple[str, str, list[SlideItem]]] = []
@@ -1434,6 +1469,8 @@ class SlideGeneratorService:
             for deck_type, base_name, deck_slides in decks_to_build:
                 staged_path = job_dir / f"{base_name}.pptx"
                 build_from_template(deck_slides, template_path, staged_path, config)
+            for deck_type, base_name, deck_slides in decks_to_build:
+                staged_path = job_dir / f"{base_name}.pptx"
                 delivered = atomic_deliver(staged_path, export_dir, base_name, ".pptx")
                 generated.append(
                     GeneratedDeckFile(
@@ -1443,13 +1480,15 @@ class SlideGeneratorService:
                         slide_count=len(deck_slides),
                     )
                 )
-        except PermissionError as exc:
+        except OSError as exc:
+            for file in generated:
+                Path(file.path).unlink(missing_ok=True)
             raise SlideGeneratorError(
                 "Could not save .pptx — close the file in PowerPoint or EasyWorship and try again.",
                 status_code=423,
             ) from exc
         finally:
             if job_dir.exists():
-                shutil.rmtree(job_dir, ignore_errors=True)
+                self.config_manager.clear_staging(job_dir)
 
         return SlideGenerateResponse(files=generated, warnings=preview.warnings)

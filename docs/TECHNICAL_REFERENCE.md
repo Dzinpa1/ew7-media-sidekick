@@ -1,163 +1,67 @@
-# EasyWorship 7 Media Sidekick — Technical Reference
+# Technical reference
 
-Developer and lead-architect reference for the FastAPI backend, vanilla JS frontend, portable runtime, data contracts, and API surface.
+## Process and storage
 
----
+Run a single Uvicorn worker. FastAPI serves local static assets and synchronous work through the thread pool. Long downloads and sequential batches run on bounded background workers. Keep the process alive until jobs finish. Multiple independent servers sharing one installation are unsupported.
 
-## 1. Architecture Invariants
+| Location | Purpose |
+| --- | --- |
+| app/main.py, app/boundary.py | Application lifespan, exception mapping, local host, streamed body limit, and LAN policy |
+| app/desktop.py | Windowless `pythonw.exe` host, native Win32 `ctypes` system tray, single-instance named mutex, readiness-gated browser open, HKCU auto-startup, Desktop `.lnk` shortcut, rotating `/data/sidekick.log`, and `WM_CLOSE` graceful shutdown |
+| app/routers, app/models.py | JSON and upload contracts. Read the local /openapi.json for exact schemas. |
+| app/config.py, app/database.py | Validated config, per-operation SQLite connections, vault queries and writes |
+| app/services | Lyrics, media, WhatsApp and IPHC domain logic |
+| app/progress.py | In-memory job retention, SSE snapshots, resume and heartbeat |
+| data | config.json, slide_config.json, corrections.txt, bible_cache.json, vault.db and companions, templates, exports, dev_ew7 fallback |
+| temp | Disposable per-job staging. Startup attempts removal of entries older than one hour. |
+| reference_v1_1 | Immutable default PowerPoint and KJV JSON. The legacy Python file is source history only. |
+| scripts/package_portable.py | Release assembly, SHA-256 verification, staged update and rollback |
 
-1. **Zero EasyWorship Database Coupling:** EasyWorship 7's `Songs.db` is never opened, read, or modified. All integration occurs via watched folders (`Resources\Videos`, `Resources\Audio`), `\n\n` clipboard/text exports, and `.pptx` decks in `/data/exports/`.
-2. **Atomic Media & Slide Pipeline:**
-   - All downloads, FFmpeg transcoding/trimming/leveling, template uploads, and `.pptx` generation stage inside `./temp/<job_id>/`.
-   - Delivery into EasyWorship or `/data/exports/` uses collision-safe `Title (2).ext` naming and `os.replace()` (with cross-drive hidden `.ew7tmp` → `os.replace()` fallback cleaned up in `finally:`).
-   - `./temp/<job_id>/` is guaranteed deleted on both success and failure; startup purges orphaned `./temp/` entries older than 1 hour.
-3. **Portable Zero-PATH Subprocess Execution:**
-   - All media subprocesses invoke `./bin/yt-dlp.exe`, `./bin/ffmpeg.exe`, `./bin/ffprobe.exe`, and `./bin/deno.exe` by resolved absolute path (`--ffmpeg-location <bin>`, `--js-runtimes deno:<bin/deno.exe>`, `shell=False`).
-   - Subprocesses run with `encoding="utf-8", errors="replace"`, `PYTHONUTF8=1`, and `subprocess.CREATE_NO_WINDOW` on Windows so emojis and Ghanaian UTF-8 titles never cause `cp1252` crashes or flash CMD windows.
-4. **100% Local Offline UI:**
-   - All HTML/CSS/JS/SVG assets live in `/static/`. Zero external CDNs or web fonts are permitted (enforced by automated `pytest` assertions).
-5. **Update-Safe `/data/` Isolation:**
-   - All mutable booth state resides strictly inside `/data/` (`config.json`, `vault.db`, `slide_config.json`, `corrections.txt`, `bible_cache.json`, `templates/`, `exports/`, and `dev_ew7/`).
+No EasyWorship database integration exists. Do not use the internal Songs.db for migration, search, backup or diagnostics. Watched Resources subfolders and clipboard text are the integration boundary.
 
----
+SQLite uses WAL and a five-second busy timeout. A write takes BEGIN IMMEDIATE before comparing folded title and artist. Search normalizes diacritics and Ghanaian letters, ranks title and artist before body matches, and scores candidates in Python. This is a scan, so benchmark representative large vaults on the booth PC. The timing test uses a small fixture. The title and artist are the upsert identity. There is no revision history.
 
-## 2. Complete API Reference
+Config writes use sibling temporary files and replacement. Malformed settings are backed up before recovery. Unsafe legacy export locations revert to the local default on load. Exports and media use a shared process lock around collision numbering and publication. Cross-volume delivery copies to a hidden-name .ew7tmp beside the target before replacement. Each file publishes atomically. Multi-file deck delivery attempts rollback on I/O failure. A crash between file operations can still leave partial sets. A vault save and text export are separate operations.
 
-### System, Health & Settings (`app/routers/settings.py`)
-| Method | Endpoint | Purpose | Key Responses / Codes |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/api/health` | Live Dev-Mode, EW7 folder writability (NTFS write-probe), `/bin` binary presence (`yt_dlp_ok`, `ffmpeg_ok`, `deno_ok`), and mtime-cached `yt_dlp_version`. | `200` `HealthResponse` |
-| `GET` | `/api/settings` | Read `/data/config.json` enriched with `dev_mode`, `active_videos_dir`, and `active_audio_dir`. | `200` `SettingsResponse` |
-| `POST` | `/api/settings` | Validate via Pydantic and atomically persist `/data/config.json`. | `200` `SettingsResponse`, `422` JSON validation error |
-| `POST` | `/api/settings/update-ytdlp` | Sync route running `./bin/yt-dlp.exe -U` (60s timeout), cleaning partial updater files on failure, and refreshing cached `yt_dlp_version`. | `200` (`updated` / `up_to_date` / `offline` / `error`), `409` active download/batch/update guard, `503` missing binary |
+## API map
 
-### Video & Audio Dropper (`app/routers/media.py`)
-| Method | Endpoint | Purpose | Key Responses / Codes |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/api/media/search?q=...` | Runs `ytsearch5:` via `./bin/yt-dlp.exe --flat-playlist --dump-json` with `thumbnails[-1]` fallback. | `200` `MediaSearchResponse`, `400` empty query, `503` missing `/bin` |
-| `POST` | `/api/media/inspect` | Fetches single-URL metadata (`--no-playlist --dump-single-json --skip-download`) and sanitized filename preview. | `200` `MediaInspectResponse`, `422` invalid URL, `400` extraction error |
-| `POST` | `/api/media/download` | Validates URL + `MM:SS`/`HH:MM:SS` trim range (`end > start`) and starts background atomic pipeline thread. | `200` `{job_id, status}`, `422` invalid URL/timestamps, `503` missing `/bin` |
-| `GET` | `/api/media/progress/{job_id}` | Server-Sent Events stream emitting `{status, percent, speed, filename, error}` (`Searching` → `Downloading` → `Optimizing for EW7` → `Ready in EasyWorship!` or `Error`). | `200` `text/event-stream`, `404` unknown `job_id` |
+All paths below start with /api. JSON is the default. Multipart endpoints expect a file field. Use the local schema for optional fields and response types. Browser requests are same-origin. Static docs UIs that require a CDN are disabled.
 
-### Smart Lyrics Rescue & Offline Vault (`app/routers/lyrics.py`)
-| Method | Endpoint | Purpose | Key Responses / Codes |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/api/lyrics/search?q=...` | Sync threadpool cascade: 1) Offline `/data/vault.db`, 2) LRCLIB API (5s timeout, strips `syncedLyrics` timestamps), 3) `ddgs` + `httpx` + `BeautifulSoup` fallback (8s budget, strips boilerplate tags). Gracefully degrades offline. | `200` `LyricsSearchResponse` (`vault_count`, `online_count`, `offline`, `warning`), `400` blank query |
-| `GET` | `/api/lyrics/vault` | Lists saved vault songs (optional `?q=` offline diacritic/typo/chorus-line filter). | `200` `list[VaultSongResponse]` |
-| `POST` | `/api/lyrics/vault` | Deduplicating upsert into `/data/vault.db` keyed by folded `(title, artist)`. | `200` `VaultSongResponse`, `422` blank title/lyrics |
-| `POST` | `/api/lyrics/format` | Applies `[Header]` stripping, 2/4-line `\n\n` splitting preserving stanza breaks, smart `>=80%` ALL-CAPS cleanup (preserving Ghanaian & worship proper nouns), and optional Ghanaian ASCII fallback (`ɛ→e`, `ɔ→o`, `ŋ→n`). | `200` `LyricsFormatResponse` (`formatted_text`, `slides`, `slide_count`) |
-| `POST` | `/api/lyrics/export` | Formats lyrics, upserts to `/data/vault.db`, and atomically writes collision-safe `.txt` to `/data/exports/`. | `200` `LyricsExportResponse` |
+| Method and suffix | Behavior |
+| --- | --- |
+| GET /health, GET /settings, GET /settings/lan-info | Effective paths, development fallback and media readiness, saved defaults, or localhost-only active LAN URLs & session password |
+| POST /settings, POST /settings/update-ytdlp | Local administrator actions. Binding changes require restart. The updater holds an exclusive gate, uses a recovery copy and checks the version. |
+| GET /lyrics/vault, /lyrics/vault/count | Recent 200 or up to 50 filtered with q. The count endpoint returns the full total. |
+| GET /lyrics/search?q= | Explicit online request with local results, LRCLIB, then DDGS on a miss. Providers can fail independently of the vault. |
+| POST /lyrics/vault, /lyrics/format, /lyrics/export | Upsert original text, format only, or upsert and deliver UTF-8 text with two LF characters between slides |
+| GET /media/search?q=, POST /media/inspect | Top five YouTube results or public link metadata. Client renders local placeholders for thumbnails. |
+| POST /media/download | Validate link, trim and preset. Return job_id. |
+| POST /setlist/parse, /setlist/run | Offline checklist or run checked items sequentially. Send vault_only=true for offline mode. The browser defaults to true, the API default remains false for older clients. |
+| GET /media/progress/{job_id}, /setlist/progress/{job_id} | SSE snapshots. Close on terminal media status or batch done. |
+| GET or POST /slides/config, /slides/corrections | Read or replace slide settings or correction text |
+| GET /slides/templates, POST /slides/templates/upload | List or validate and save a custom PPTX under data/templates |
+| POST /slides/parse-pdf, /slides/preview, /slides/generate | Parse a text PDF, check supplied text or edited slides, or build combined or split decks |
 
-### WhatsApp Setlist Prep (`app/routers/setlist.py`)
-| Method | Endpoint | Purpose | Key Responses / Codes |
-| :--- | :--- | :--- | :--- |
-| `POST` | `/api/setlist/parse` | Strips WhatsApp timestamps/senders/emojis/bullets/section headers while preserving Ghanaian UTF-8, short titles, and inline time hints; tags songs offline against `/data/vault.db`. | `200` `SetlistParseResponse`, `400` empty text |
-| `POST` | `/api/setlist/run` | Starts sequential background worker for checked checklist items only, with per-item failure isolation and clean batch vault writes (no duplicate upserts for unchanged vault hits). | `200` `{job_id, status, total}`, `400` zero checked items |
-| `GET` | `/api/setlist/progress/{job_id}` | SSE stream emitting `SetlistBatchProgressEvent` (`completed`, `total`, `done`, per-item `status`, `filename`, `formatted_text`, `song`, `error`). | `200` `text/event-stream`, `404` unknown `job_id` |
+Expect 400 for workflow errors, 401 for unpaired LAN clients, 403 for origin or administration restrictions, 404 for an unknown job, 409 for capacity or maintenance conflicts, 413 for oversized uploads, 422 for validation, 423 for deck delivery issues, 503 for unavailable tools or storage and 504 for tool timeout. Check the response content type before parsing. The updater can return a structured offline or error result with HTTP 200.
 
-### IPHC Order-of-Service Slide Generator (`app/routers/slides.py`)
-| Method | Endpoint | Purpose | Key Responses / Codes |
-| :--- | :--- | :--- | :--- |
-| `GET` / `POST` | `/api/slides/config` | Read or atomically persist `/data/slide_config.json` (hex colors, font min<=max bounds, `max_chars_text`, `selected_template`, `split_decks`). | `200` `SlideConfig`, `422` invalid bounds/hex |
-| `GET` / `POST` | `/api/slides/corrections` | Read or atomically save `/data/corrections.txt` (`wrong text => right text`). | `200` `CorrectionsResponse` |
-| `GET` | `/api/slides/templates` | Lists read-only default template in `/reference_v1_1/` plus custom `.pptx` files in `/data/templates/` with prototype validation status. | `200` `SlideTemplatesResponse` |
-| `POST` | `/api/slides/templates/upload` | Validates uploaded `.pptx` via `Presentation` + `find_prototypes()` inside `./temp/` before atomic storage in `/data/templates/` (rejects path traversal & invalid decks). | `200` `SlideTemplateInfo`, `400` invalid `.pptx`/path |
-| `POST` | `/api/slides/parse-pdf` | Extracts text from an uploaded `.pdf` bulletin via `pypdf` and returns parsed slides + warnings. | `200` `SlidePreviewResponse`, `400` invalid PDF |
-| `POST` | `/api/slides/preview` | Parses raw order-of-service text or validates edited slides, resolves offline KJV verses against `kjv_bible.json`, applies `corrections.txt`, and flags actionable pre-build warnings. | `200` `SlidePreviewResponse`, `400` empty input |
-| `POST` | `/api/slides/generate` | Stages `.pptx` inside `./temp/<job_id>/` and delivers atomically to `/data/exports/` with collision-safe `Name (2).pptx` naming. | `200` `SlideGenerateResponse`, `400` invalid template, `423` target file locked (`PermissionError`) |
+## Runtime limits and trust
 
----
+- Two direct download jobs and one batch can run at once. The registry retains up to 24 media jobs and three batches including active work. Each retains at most 64 media snapshots or three batch snapshots. Reconnect with Last-Event-ID. Snapshots contain current state, so older events may be skipped. Restart clears progress.
+- Search and inspection have 45-second deadlines. Download has a 15-minute watchdog. FFprobe has 20 seconds and FFmpeg 10 minutes. An untrimmed H.264 stream can use video copy. Trimming or incompatible video uses libx264 and yuv420p. AAC can be copied without trimming or leveling. MP3 uses libmp3lame.
+- Keep approved media sources, PDFs and templates under operator control. Rejecting malformed and private literal addresses does not isolate DNS resolution, remote redirects or external media helpers. Apply network restrictions at the PC boundary. HTTP Basic over a trusted private LAN provides pairing without transport encryption. Disable proxy-header trust. Run as an ordinary user.
+- Uploads are limited to 25 MiB and PDFs to 50 pages. Template validation checks archive size and all five prototypes. Layout uses Tahoma width estimates and template XML. Warnings cannot guarantee projected fit. A custom template should preserve the default slide shapes and styles.
+- A release manifest is an integrity check. It is not a signature. The updater verifies a clean source, stages replacement files and uses sibling directory renames. Power loss and persistent locks may require manual recovery.
 
-## 3. Persistent `/data/` Contracts
+## Developer verification
 
-### `/data/config.json`
-```json
-{
-  "ew7_videos_dir": "C:\\Users\\Public\\Documents\\Softouch\\EasyWorship\\Default\\v7\\Resources\\Videos",
-  "ew7_audio_dir": "C:\\Users\\Public\\Documents\\Softouch\\EasyWorship\\Default\\v7\\Resources\\Audio",
-  "slides_output_dir": "./data/exports",
-  "default_slide_lines": 2,
-  "default_video_preset": "720p",
-  "default_loudnorm": true,
-  "default_ascii_fallback": false,
-  "lan_bind": false
-}
-```
-Corrupt JSON files are backed up to `config.json.corrupt.bak` and reset cleanly to defaults without crashing startup.
+Run from the repository root. Install Playwright with Chromium in a separate developer environment. Set BOOTH_PYTHON to the absolute path of the project Python executable when using a separate test runner. CHROMIUM_PATH optionally selects an existing Chromium executable. Keep these tools out of the release environment.
 
-### `/data/vault.db` (SQLite3, WAL Mode)
-```sql
-CREATE TABLE IF NOT EXISTS songs (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    title TEXT NOT NULL,
-    artist TEXT DEFAULT '',
-    language TEXT DEFAULT 'en',
-    raw_lyrics TEXT NOT NULL,
-    source TEXT DEFAULT 'manual',
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-CREATE INDEX IF NOT EXISTS idx_songs_title ON songs(title);
-CREATE INDEX IF NOT EXISTS idx_songs_artist ON songs(artist);
-```
-- `fold_for_search()` maps `ɛ/Ɛ → e`, `ɔ/Ɔ → o`, `ŋ/Ŋ → n`, strips Unicode combining marks & apostrophes, lowercases, and normalizes punctuation.
-- Search scores rank `title`/`artist` matches (`0.65–1.00`) strictly above `raw_lyrics` chorus-line matches (`0.40–0.60`), using `SequenceMatcher.quick_ratio()` pre-filtering to stay well under `100ms`.
-
-### `/data/slide_config.json`
-```json
-{
-  "max_chars_text": 210,
-  "light_color": "#FAF7F2",
-  "muted_color": "#A8A29E",
-  "accent_color_override": null,
-  "title_font_min": 34,
-  "title_font_max": 54,
-  "point_font_min": 26,
-  "point_font_max": 36,
-  "verse_font_min": 16,
-  "verse_font_max": 24,
-  "confession_font_min": 26,
-  "confession_font_max": 36,
-  "selected_template": "",
-  "split_decks": true
-}
+```bat
+.venv\Scripts\python.exe -m pytest -q -W error
+bin\deno.exe check static\app.js
+bin\deno.exe lint static\app.js
+set "BOOTH_PYTHON=%CD%\.venv\Scripts\python.exe"
+py scripts\check_booth.py
 ```
 
----
-
-## 4. Media Codec & FFmpeg Optimization Matrix
-
-| Scenario | Video Flags | Audio Flags | Container / Flags |
-| :--- | :--- | :--- | :--- |
-| `720p` / `1080p`, already `h264`, untrimmed, `loudnorm=ON` | `-c:v copy` *(fast live path)* | `-af loudnorm=I=-16:TP=-1.5:LRA=11 -c:a aac -b:a 192k` | `.mp4` + `-movflags +faststart` |
-| `720p` / `1080p`, already `h264` + `aac`, untrimmed, `loudnorm=OFF` | `-c:v copy` | `-c:a copy` | `.mp4` + `-movflags +faststart` |
-| `720p` / `1080p`, non-H.264 (VP9/AV1) **or** trimmed | `-c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p` | `loudnorm` + `-c:a aac -b:a 192k` (or `-c:a aac -b:a 192k`) | `.mp4` + `-movflags +faststart` |
-| `mp3` (Audio Only) | `-vn` | optional `loudnorm` + `-c:a libmp3lame -q:a 2` | `.mp3` → active EW7 Audio dir |
-
-Trimming uses `-ss <start>` before `-i` and `-t <end - start>` after `-i` for fast, unambiguous seeking across FFmpeg versions.
-
----
-
-## 5. Slide Generator Internals (`app/services/slide_generator.py`)
-
-- **Glyph-Width Measurement:** Uses embedded Tahoma bold (`_W_BOLD`) and regular (`_W_REG`) ASCII em-width tables with `LINE_K = 1.207` and a 12% kerning safety margin so text wrapping and auto-sizing work identically even without Tahoma font metrics queried from the OS.
-- **Deep XML Cloning:** `clone_slide()` copies `p:bg` (re-binding `a:blip` `r:embed` image relationships via `new.part.relate_to(part, RT.IMAGE)`) and all prototype shapes (`p:sp`, `p:pic`, `p:grpSp`, `p:cxnSp`), preserving exact template backgrounds, red boxes, and accent rules.
-- **Offline KJV Bible:** Reads `/data/kjv_bible.json` with read-only fallback to `/reference_v1_1/kjv_bible.json` (zero network calls) and caches resolved passages in `/data/bible_cache.json`.
-
----
-
-## 6. Verification & Packaging Commands
-
-```powershell
-# Run full automated test suite (75+ tests)
-.venv\Scripts\pytest.exe -v
-
-# Syntax-check local frontend JS using bundled Deno
-.\bin\deno.exe check static\app.js
-
-# Build standalone portable Windows USB release (dist\EW7-Sidekick\)
-.venv\Scripts\python.exe scripts\package_portable.py
-
-# Upgrade an existing church PC installation without touching /data/
-.venv\Scripts\python.exe scripts\package_portable.py --upgrade "C:\EW7-Sidekick"
-```
+The browser run uses a disposable data directory, disables HTTP caching and blocks requests outside its temporary loopback server. Check the [deployment guide](DEPLOYMENT_GUIDE.md) for the Windows hardware rehearsal. A green test run alone cannot confirm driver, network, antivirus or live EasyWorship behavior.

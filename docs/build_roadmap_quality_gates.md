@@ -1,8 +1,8 @@
 # EasyWorship 7 Media Sidekick — Build Progress & Quality-Gate Log
 
-**Current Phase:** Slice 5 Verified — All Slices Complete (Portable Windows USB Release Ready)
+**Current Phase:** Windows Booth Reliability & Desktop Tray Verified (Pending Physical Church Projection PC Rehearsal)
 
-**Last Updated:** 2026-12-16
+**Last Updated:** 2026-12-17
 
 ## 1. Decision Log (Locked)
 
@@ -533,3 +533,51 @@ tests/test_ytdlp_updater.py::test_update_ytdlp_missing_binary_returns_503 PASSED
 
 ======================= 75 passed, 1 warning in 19.04s ========================
 ```
+### Booth reliability review · 2026-12-17
+
+**Status** • Source checks complete. Windows deployment and projection rehearsal pending. No Windows release tag.
+
+| Area | Earlier behavior | Current decision |
+| --- | --- | --- |
+| Search and copy | Vault results waited for online requests. Clipboard had a stale-text fallback. | Enter searches locally. Online lookup is explicit. Copy requires a current successful format. |
+| Group preparation | A fuzzy first result could become a finished song. | Vault-only default in the UI. Unique normalized titles for automatic selection. |
+| Storage | Concurrent identity checks and output numbering could race. | Immediate SQLite write transactions, closed connections, serialized publication and confined paths. |
+| Media and progress | Unbounded download wait and event retention. | Bounded jobs and replay, heartbeat and event IDs, watchdog and updater recovery. |
+| Slides | A changed verse reference could retain unrelated text. | Invalidate stale previews and re-check references. Stage both decks before publishing. |
+| Upgrade | Separate destructive replacement paths. | Verified clean release, staged update, retained sibling backups, immutable existing reference assets. |
+
+**Checkpoint** • Implementation commit bccbf1171e3529e4fbccb4f5d04e1b18ff5ff31c based on 55b8e8f. The source snapshot matched the upstream Git tree before editing. No changes to the legacy reference tree. Church files are excluded from source control.
+
+- Baseline on Linux Python 3.12.16 with pinned dependencies: 75 passed, one Starlette client deprecation warning. Added the supported test client dependency.
+- Final source run of `python -m pytest -q -W error` returned 111 passed in 2.84s. Coverage rerun returned 111 passed in 8.36s. Statement coverage for app and scripts.package_portable was 87% (3,347 statements, 430 missed).
+- Deno 2.9.9 check and lint passed for static/app.js. Ruff E9, F, I and UP035 checks passed. pip check passed.
+- Chromium 158 with local Uvicorn and disposable storage: 48 views across four sizes, two themes and six surfaces, nine cache-disabled reloads, zero console errors, page errors, HTTP errors or external browser requests. Clipboard, Twi text export, search, offline batch, sample deck generation, changed KJV reference and Settings persistence exercised.
+- System FFmpeg 7.1.6 and FFprobe processed a two-second synthetic clip at a path containing Ghanaian characters. Verified H.264/AAC copy and trim paths and MP3 output. Media provider and updater calls used fixtures in the automated suite.
+- Nine packaging tests passed using stub executables and a fixture runtime. A real build stopped at the required binary check. No Windows executables were supplied. No actual Windows launcher, LAN device, EasyWorship or PowerPoint playback test was possible here.
+
+**Remaining release gate** • Follow the Windows rehearsal in DEPLOYMENT_GUIDE.md. Check a clean USB copy, upgrade a disposable prior installation, compare data and reference checksums, confirm actual media pickup and view the output on the projector before switching booth versions.
+
+### Independent Windows Audit, Defect Remediation & Desktop Tray Integration · 2026-12-17
+
+**Status** • Windows source checks, real portable USB build (`dist/EW7-Sidekick/`), real `update_sidekick.bat` upgrade rehearsal, and real windowless `runtime\pythonw.exe` system tray / single-instance / graceful shutdown verification all PASSED. Physical church projection PC rehearsal (EasyWorship 7 watched-folder auto-pickup, PowerPoint projector check, live phone LAN test) remains pending on church hardware.
+
+- **Confirmed Defects Fixed from `booth-reliability` (`636b3e3`):**
+  1. `static/app.js` (`handleBrowseVault`): fixed `"Browse vault (undefined)"` regression caused by reading `songs.count` on an array response; now refreshes via `/api/lyrics/vault/count`.
+  2. `tests/test_booth.py` (`test_no_storage_redirect`): fixed Windows `WinError 1314` symlink privilege failure by creating a real NTFS directory junction (`mklink /J`) on Windows (with sandbox fallback).
+  3. `app/boundary.py`: fixed `POST`/`PUT`/`PATCH` body-size enforcement so empty-body or chunked requests without `Content-Length` are not falsely rejected with HTTP 413, while capping actual streamed body bytes at `MAX_BODY` (26 MiB).
+  4. `app/config.py` (`export_folder`): hardened symlink/junction component checks and NTFS case-preserving path resolution.
+  5. `app/services/media_engine.py` (`update_ytdlp`): added retry backoff when restoring `yt-dlp.exe` from recovery backup to survive transient Windows Defender file locks.
+  6. `app/routers/settings.py` + `static/`: added localhost-only `GET /api/settings/lan-info` and Settings modal + tray visibility for LAN pairing credentials (previously console-only), plus Tab 1 zero-result `Search Online Lyrics` button and explicit `Resources\Videos` / `Resources\Audio` guidance.
+  7. `scripts/package_portable.py`: enforced deterministic LF (`newline="\n"`) `SHA256SUMS` manifests, verified `runtime/pythonw.exe` and `static/sidekick.ico`, and bundled all desktop launchers.
+  8. Reconciled contradictory release-status header in this document.
+- **Windows Desktop Experience Implemented (`app/desktop.py` + `static/sidekick.ico`):**
+  - Native Win32 `ctypes` system tray host running under `runtime\pythonw.exe` / `.venv\Scripts\pythonw.exe` with zero visible Command Prompt and zero extra pip/Node dependencies.
+  - Dedicated multi-size application icon (`static/sidekick.ico`), single-instance Win32 Named Mutex (`Local\EW7MediaSidekick_SingleInstance`, duplicate rejected in ~140ms), fast readiness-gated browser open (`/favicon.ico`), optional `Start with Windows` (`HKCU\...\Run`), 1-click Desktop shortcut (`create_desktop_shortcut.bat`), rotating `/data/sidekick.log`, and graceful Win32 `WM_CLOSE` shutdown (`Exit Sidekick` tray menu & `stop_sidekick.bat`).
+- **Real Windows Verification Evidence (Windows Python 3.12.10):**
+  - `pytest -v -W error`: **120 passed, 0 failed, 0 warnings** (plus native Windows `HKCU\Run` registry roundtrip and real NTFS `mklink /J` junction test verified outside sandbox).
+  - `bin\deno.exe check static\app.js` and `bin\deno.exe lint static\app.js`: **PASSED (0 errors)**.
+  - Real portable `./bin/ffmpeg.exe` & `./bin/ffprobe.exe`: verified H.264/AAC fast copy + `loudnorm`, trimmed re-encode, and MP3 encoding on a Ghanaian UTF-8 filename (`Mɛkra_test.mp4`).
+  - Real portable USB build (`scripts\package_portable.py` + `--verify dist\EW7-Sidekick`): **PASSED** with real `python.exe`/`pythonw.exe`, real `yt-dlp.exe` (`2026.12.12`), `deno.exe` (`2.9.9`), `ffmpeg.exe`, `ffprobe.exe`, `sidekick.ico`, and verified `SHA256SUMS`.
+  - Real `update_sidekick.bat` upgrade rehearsal on a path with spaces (`Church Media\EW7 Sidekick`): **PASSED** (`UPGRADE_RC=0`, sibling `_BACKUP` created, `/data/` and `/reference_v1_1/` preserved byte-for-byte).
+  - Real standalone portable `runtime\pythonw.exe -m app.desktop` E2E: **PASSED** (windowless boot, `/api/health` OK with `yt-dlp 2026.12.12`, duplicate launch blocked in 140ms, Ghanaian UTF-8 vault/export, offline Vault-only setlist SSE batch, offline KJV dual `.pptx` generation, `temp/` empty, graceful `stop_sidekick.bat` exit code 0).
+  - Note: Interactive Chrome DevTools verification timed out awaiting the Chrome "Allow remote debugging?" dialog on this run; all live HTTP/SSE/static/CSP/workflow endpoints were verified end-to-end against the running portable server, and Deno static checks passed with zero errors.

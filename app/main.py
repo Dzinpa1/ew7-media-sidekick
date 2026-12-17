@@ -3,15 +3,18 @@
 from __future__ import annotations
 
 import logging
+import secrets
+import sqlite3
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import AsyncIterator
 
 import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.boundary import BoothBoundary
 from app.config import PROJECT_ROOT, ConfigManager
 from app.database import SongsVault
 from app.routers import lyrics as lyrics_router
@@ -46,7 +49,9 @@ def create_app(
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         application.state.config_manager.ensure_runtime_dirs()
         application.state.config_manager.cleanup_stale_temp()
-        application.state.config_manager.load_settings()
+        if manager.load_settings().lan_bind:
+            application.state.lan_password = secrets.token_urlsafe(9)
+            print("Private LAN login for this run: booth /", application.state.lan_password, flush=True)
         application.state.config_manager.resolve_media_dirs()
         application.state.vault.init_db()
         application.state.slide_service.ensure_data_files()
@@ -54,10 +59,12 @@ def create_app(
 
     application = FastAPI(
         title="EasyWorship 7 Media Sidekick",
-        version="1.1.0-slice4",
+        version="1.2.0", docs_url=None, redoc_url=None,
         lifespan=lifespan,
     )
-    vault = SongsVault(manager.data_dir / "vault.db")
+    application.add_middleware(BoothBoundary)
+    application.state.lan_password = None
+    vault = SongsVault(manager.data_dir / "vault.db", initialize=False)
     media_engine = MediaEngine(manager)
     lyrics_engine = LyricsEngine(manager, vault)
     setlist_engine = SetlistEngine(manager, vault, lyrics_engine, media_engine)
@@ -106,6 +113,16 @@ def create_app(
             content={"detail": exc.message},
         )
 
+    @application.exception_handler(sqlite3.OperationalError)
+    async def vault_error(_request: Request, exc: sqlite3.OperationalError):
+        logger.error("Vault operation failed: %s", exc)
+        return JSONResponse({"detail": "Vault unavailable. Check free space and close other instances, then retry."}, status_code=503)
+
+    @application.exception_handler(OSError)
+    async def file_error(_request: Request, exc: OSError):
+        logger.error("Storage operation failed: %s", exc)
+        return JSONResponse({"detail": "Check free space, folder permissions and open files, then retry."}, status_code=503)
+
     @application.exception_handler(Exception)
     async def unhandled_exception_handler(
         _request: Request, exc: Exception
@@ -113,7 +130,7 @@ def create_app(
         logger.exception("Unhandled server error: %s", exc)
         return JSONResponse(
             status_code=500,
-            content={"detail": "Internal server error", "error": str(exc)},
+            content={"detail": "Internal server error. Check the booth console."},
         )
 
     application.include_router(settings_router.router)
@@ -145,4 +162,4 @@ app = create_app()
 
 if __name__ == "__main__":
     host = get_bind_host(app.state.config_manager)
-    uvicorn.run(app, host=host, port=8000, log_level="info")
+    uvicorn.run(app, host=host, port=8000, log_level="info", proxy_headers=False, access_log=False)
