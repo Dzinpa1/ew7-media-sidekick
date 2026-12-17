@@ -49,6 +49,7 @@ The updater stages and verifies files beside the installation before replacing c
 
 | Symptom | First check |
 | --- | --- |
+| Desktop shortcut missing or outdated | Run `create_desktop_shortcut.bat` from the current installation as the booth user. Windows supplies the Desktop location, including OneDrive or a redirected folder. If it is unavailable, use `start_sidekick.bat` directly and retry when the folder is writable. Keep OneDrive settings unchanged. Recreate the shortcut after moving the installation or changing drives. |
 | Browser cannot connect | Check the system tray icon, `data\sidekick.log`, or run `start_sidekick_console.bat` to inspect startup errors or port 8000 conflicts. |
 | DEV MODE or missing media | Verify both folder names and write permissions. Inspect the displayed fallback paths. Files already saved there stay there. |
 | Media tools missing | Check the four executables and any antivirus quarantine. Restore from a trusted release. |

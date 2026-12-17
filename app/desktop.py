@@ -17,6 +17,7 @@ import subprocess
 import sys
 import threading
 import time
+import uuid
 import webbrowser
 from pathlib import Path
 from typing import Any
@@ -287,6 +288,32 @@ def set_autostart_enabled(
 # --------------------------------------------------------------------------
 
 
+def _desktop_folder() -> Path:
+    """Use the current user's shell location, including OneDrive and redirected folders."""
+    # FOLDERID_Desktop in Windows GUID memory order. No CREATE or DEFAULT_PATH flags.
+    folder_id = uuid.UUID("B4BFCC3A-DB2C-424C-B029-7FE99A87C641")
+    guid = (ctypes.c_ubyte * 16).from_buffer_copy(folder_id.bytes_le)
+    lookup = ctypes.windll.shell32.SHGetKnownFolderPath
+    lookup.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p,
+                       ctypes.POINTER(ctypes.c_wchar_p)]
+    lookup.restype = ctypes.c_int32
+    free = ctypes.windll.ole32.CoTaskMemFree
+    free.argtypes = [ctypes.c_void_p]
+    free.restype = None
+    result = ctypes.c_wchar_p()
+    try:
+        status = lookup(guid, 0, None, ctypes.byref(result))
+        if status != 0 or not result.value:
+            raise RuntimeError("Windows could not locate your Desktop. Check folder access "
+                               f"and try again (0x{status & 0xffffffff:08X}).")
+        folder = Path(result.value)
+    finally:
+        free(result)
+    if not folder.is_absolute() or not folder.is_dir():
+        raise RuntimeError("Your Desktop is unavailable. Check OneDrive or network access and retry.")
+    return folder
+
+
 def create_desktop_shortcut(
     base_dir: Path | None = None,
     *,
@@ -301,17 +328,28 @@ def create_desktop_shortcut(
     icon_path = root / "static" / "sidekick.ico"
 
     if shortcut_path is None:
-        desktop = Path(os.environ.get("USERPROFILE", str(Path.home()))) / "Desktop"
-        dest = desktop / "EW7 Media Sidekick.lnk"
+        dest = _desktop_folder() / "EW7 Media Sidekick.lnk"
     else:
         dest = shortcut_path.resolve()
         dest.parent.mkdir(parents=True, exist_ok=True)
 
+    staged = dest.with_name(f".sidekick-{uuid.uuid4().hex}.lnk")
+    try:
+        _write_shortcut(root, pythonw, icon_path, staged)
+        staged.replace(dest)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise RuntimeError("Could not save the shortcut. Check Desktop write access and retry.") from exc
+    finally:
+        staged.unlink(missing_ok=True)
+    return dest
+
+
+def _write_shortcut(root: Path, pythonw: Path, icon_path: Path, dest: Path) -> None:
     def _ps_quote(value: str) -> str:
         return value.replace("'", "''")
 
     ps_script = (
-        "$ws = New-Object -ComObject WScript.Shell; "
+        "$ErrorActionPreference = 'Stop'; $ws = New-Object -ComObject WScript.Shell; "
         f"$sc = $ws.CreateShortcut('{_ps_quote(str(dest))}'); "
         f"$sc.TargetPath = '{_ps_quote(str(pythonw))}'; "
         "$sc.Arguments = '-m app.desktop'; "
@@ -331,10 +369,9 @@ def create_desktop_shortcut(
         creationflags=creationflags,
         check=False,
     )
-    if res.returncode != 0 or not dest.is_file():
-        detail = (res.stderr or res.stdout or "Shortcut creation failed.").strip()
-        raise RuntimeError(detail)
-    return dest
+    if res.returncode != 0 or not dest.is_file() or not dest.stat().st_size:
+        logger.debug("Shortcut creation failed: %s", res.stderr or res.stdout)
+        raise RuntimeError("Windows could not save the shortcut. Check Desktop permissions and retry.")
 
 
 # --------------------------------------------------------------------------
@@ -908,7 +945,11 @@ def main(argv: list[str] | None = None) -> int:
         print("[OK] Sidekick stopped cleanly." if stopped else "Sidekick does not appear to be running.")
         return 0
     if args.create_shortcut:
-        dest = create_desktop_shortcut(root)
+        try:
+            dest = create_desktop_shortcut(root)
+        except (RuntimeError, OSError) as exc:
+            print(f"[ERROR] {exc} You can still run start_sidekick.bat.", file=sys.stderr)
+            return 1
         print(f"[OK] Desktop shortcut created at: {dest}")
         return 0
     if args.enable_autostart:

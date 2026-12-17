@@ -164,3 +164,97 @@ def test_server_runner_starts_serves_health_and_stops_gracefully(tmp_path: Path)
 
     assert not runner.is_alive()
     assert runner.error is None
+
+
+@pytest.mark.parametrize("location", ["Desktop", "OneDrive - IPHC/Desktop", "Redirected/Mɛkra ɔ ŋ"])
+def test_shell_desktop_path(tmp_path, monkeypatch, location):
+    import ctypes
+    from unittest.mock import Mock
+
+    folder = tmp_path / location
+    folder.mkdir(parents=True)
+    buffer = ctypes.create_unicode_buffer(str(folder))
+
+    def lookup(guid, flags, token, out):
+        assert uuid.UUID(bytes_le=bytes(guid)) == uuid.UUID("b4bfcc3a-db2c-424c-b029-7fe99a87c641")
+        assert flags == 0 and token is None
+        ctypes.cast(out, ctypes.POINTER(ctypes.c_void_p))[0] = ctypes.addressof(buffer)
+        return 0
+
+    dll = Mock()
+    dll.shell32.SHGetKnownFolderPath.side_effect = lookup
+    monkeypatch.setattr(ctypes, "windll", dll, raising=False)
+    assert desktop._desktop_folder() == folder
+    dll.ole32.CoTaskMemFree.assert_called_once()
+    assert dll.ole32.CoTaskMemFree.call_args.args[0].value == str(folder)
+
+
+@pytest.mark.parametrize("status", [-2147024894, 0])
+def test_shell_failure_never_guesses_desktop(tmp_path, monkeypatch, status):
+    import ctypes
+    from unittest.mock import Mock
+
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    dll = Mock()
+    dll.shell32.SHGetKnownFolderPath.return_value = status
+    monkeypatch.setattr(ctypes, "windll", dll, raising=False)
+    with pytest.raises(RuntimeError, match="Desktop"):
+        desktop._desktop_folder()
+    dll.ole32.CoTaskMemFree.assert_called_once()
+    assert not (tmp_path / "Desktop").exists()
+
+
+@pytest.mark.parametrize("failure", [False, True])
+def test_refresh_redirected_shortcut(tmp_path, monkeypatch, failure):
+    from types import SimpleNamespace
+
+    folder = tmp_path / "OneDrive - IPHC" / "Desktop"
+    folder.mkdir(parents=True)
+    link = folder / "EW7 Media Sidekick.lnk"
+    link.write_bytes(b"previous installation")
+    root = tmp_path / "Church Media" / "Mɛkra"
+    runtime = root / "runtime" / "pythonw.exe"
+    runtime.parent.mkdir(parents=True)
+    runtime.touch()
+    monkeypatch.setattr(desktop, "os", SimpleNamespace(name="nt"))
+    monkeypatch.setattr(desktop, "_desktop_folder", lambda: folder)
+
+    def write(base, target, icon, staged):
+        assert base == root and target == runtime
+        assert icon == root / "static" / "sidekick.ico"
+        assert staged.parent == folder and staged != link
+        staged.write_bytes(b"new installation")
+        if failure:
+            raise PermissionError
+
+    monkeypatch.setattr(desktop, "_write_shortcut", write)
+    if failure:
+        with pytest.raises(RuntimeError, match="write access"):
+            desktop.create_desktop_shortcut(root)
+        assert link.read_bytes() == b"previous installation"
+    else:
+        assert desktop.create_desktop_shortcut(root) == link
+        assert link.read_bytes() == b"new installation"
+    assert list(folder.iterdir()) == [link]
+
+
+def test_shortcut_cli_error_includes_fallback(monkeypatch, capsys):
+    def unavailable(root):
+        raise RuntimeError("Desktop unavailable.")
+
+    monkeypatch.setattr(desktop, "create_desktop_shortcut", unavailable)
+    assert desktop.main(["--create-shortcut"]) == 1
+    assert "start_sidekick.bat" in capsys.readouterr().err
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows shell lookup")
+def test_real_windows_desktop_matches_shell():
+    import subprocess
+
+    # Independently resolve the shell location without creating anything on the real Desktop.
+    script = ("[Console]::OutputEncoding = [Text.Encoding]::UTF8; "
+              "[Environment]::GetFolderPath('DesktopDirectory')")
+    path = subprocess.check_output(
+        ["powershell.exe", "-NoProfile", "-Command", script], encoding="utf-8-sig"
+    ).strip()
+    assert path and desktop._desktop_folder() == Path(path)
