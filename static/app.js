@@ -462,8 +462,17 @@
     elements.settingsForm.inert = true;
     elements.settingsModal.showModal();
     try {
-      await loadSettings();
-      void refreshLanPairingInfo();
+      const settings = await loadSettings();
+      const readOnly = !settings.can_manage;
+      elements.settingsForm.querySelectorAll("fieldset").forEach(group => {
+        group.disabled = readOnly;
+      });
+      if (readOnly) {
+        elements.lanPairingBox.classList.add("hidden");
+        setFormFeedback("Change these settings on the booth PC.", "warning");
+      } else {
+        void refreshLanPairingInfo();
+      }
       if (latestHealth && elements.settingsYtDlpVersion) {
         elements.settingsYtDlpVersion.textContent = latestHealth.yt_dlp_ok
           ? latestHealth.yt_dlp_version || "Detected"
@@ -471,8 +480,9 @@
       }
       elements.inputSlideLines.disabled = false;
       elements.settingsForm.inert = false;
-      elements.btnSaveSettings.disabled = false;
-      elements.inputEw7Videos.focus();
+      elements.btnSaveSettings.disabled = readOnly;
+      if (readOnly) elements.btnCloseSettings.focus();
+      else elements.inputEw7Videos.focus();
     } catch (_err) {
       elements.inputSlideLines.disabled = false;
       elements.settingsForm.inert = false;
@@ -533,6 +543,7 @@
 
   async function handleSaveSettings(event) {
     event.preventDefault();
+    if (elements.btnSaveSettings.disabled) return;
     setFormFeedback("", "");
     elements.btnSaveSettings.disabled = true;
 
@@ -566,7 +577,7 @@
       defaultsInitialized = false;
       populateSettingsForm(body);
       await refreshHealth();
-      setFormFeedback("Settings saved to /data/config.json.", "success");
+      setFormFeedback("Settings saved.", "success");
       showToast("Settings saved.", "ok");
     } catch (_err) {
       setFormFeedback("Network error while saving settings.", "error");
@@ -1269,7 +1280,38 @@
     await lookupMediaQuery();
   }
 
+  function offerStop(kind, jobId) {
+    const button = document.getElementById(`cancel-${kind}`);
+    const label = button.textContent;
+    button.disabled = false;
+    button.classList.remove("hidden");
+    button.onclick = async () => {
+      button.disabled = true;
+      button.textContent = "Stopping…";
+      try {
+        const resp = await fetch(`/api/${kind}/cancel/${encodeURIComponent(jobId)}`, { method: "POST" });
+        if (!resp.ok && resp.status !== 409) throw new Error();
+      } catch {
+        if (button.dataset.job !== jobId) return;
+        button.disabled = false;
+        button.textContent = label;
+        showToast("Stop request failed. Check the connection and try again.", "err");
+      }
+    };
+    button.dataset.job = jobId;
+    button.dataset.label = label;
+  }
+
+  function hideStop(kind) {
+    const button = document.getElementById(`cancel-${kind}`);
+    button.classList.add("hidden");
+    button.onclick = null;
+    button.textContent = button.dataset.label || button.textContent;
+    delete button.dataset.job;
+  }
+
   function closeActiveStream() {
+    hideStop("media");
     if (activeEventSource) {
       activeEventSource.close();
       activeEventSource = null;
@@ -1291,17 +1333,21 @@
     elements.mediaProgressCard.classList.toggle("is-error", isError);
 
     if (isComplete) {
-      const targetDir = latestHealth
+      const targetDir = evt.destination || (latestHealth
         ? preset === "mp3"
           ? latestHealth.active_audio_dir
           : latestHealth.active_videos_dir
         : preset === "mp3"
         ? "EW7 Audio folder"
-        : "EW7 Videos folder";
+        : "EW7 Videos folder");
       elements.mediaProgressResult.textContent = `Saved "${evt.filename}" to ${targetDir}`;
       elements.mediaProgressResult.className = "progress-result ok";
       elements.btnMediaDrop.disabled = false;
       showToast(`File saved: ${evt.filename}`, "ok");
+    } else if (evt.status === "Cancelled") {
+      elements.btnMediaDrop.disabled = false;
+      elements.mediaProgressSpeed.textContent = "";
+      elements.mediaProgressStatus.textContent = "Download cancelled";
     } else if (isError) {
       elements.mediaProgressResult.textContent = evt.error || "Download failed.";
       elements.mediaProgressResult.className = "progress-result err";
@@ -1359,12 +1405,13 @@
 
       const source = new EventSource(`/api/media/progress/${encodeURIComponent(body.job_id)}`);
       activeEventSource = source;
+      offerStop("media", body.job_id);
 
       source.onmessage = (messageEvent) => {
         try {
           const evt = JSON.parse(messageEvent.data);
           updateProgressUi(evt, preset);
-          if (evt.status === "Ready in EasyWorship!" || evt.status === "Error") {
+          if (evt.status === "Ready in EasyWorship!" || evt.status === "Error" || evt.status === "Cancelled") {
             closeActiveStream();
           }
         } catch (_parseErr) {
@@ -1373,7 +1420,11 @@
       };
 
       source.onerror = () => {
-        if (source !== activeEventSource || source.readyState === EventSource.CONNECTING) return;
+        if (source !== activeEventSource) return;
+        if (source.readyState === EventSource.CONNECTING) {
+          elements.mediaProgressStatus.textContent = "Reconnecting to download…";
+          return;
+        }
         if (activeEventSource) {
           closeActiveStream();
           if (
@@ -1397,6 +1448,7 @@
   // --- Tab 3: WhatsApp Setlist Prep ---
 
   function closeSetlistStream() {
+    hideStop("setlist");
     if (activeSetlistSource) {
       activeSetlistSource.close();
       activeSetlistSource = null;
@@ -1426,6 +1478,7 @@
 
   function getSetlistStatusBadge(res) {
     if (!res) return null;
+    if (res.status === "cancelled") return { cls: "badge-pending", label: "Skipped" };
     if (res.status === "pending") return { cls: "badge-pending", label: "Queued" };
     if (res.status === "running") return { cls: "badge-pending", label: "Running..." };
     if (res.status === "done") return { cls: "badge-ok", label: "Ready" };
@@ -1767,7 +1820,11 @@
       setlistRunning = false;
       closeSetlistStream();
       refreshVaultCount();
-      showToast("Setlist prep batch finished.", "ok");
+      if (evt.status === "cancelled") {
+        elements.setlistBatchStatus.textContent = `Stopped after ${completed} of ${total} items`;
+      } else {
+        showToast("Setlist prep batch finished.", "ok");
+      }
     }
     renderSetlistChecklist();
   }
@@ -1811,6 +1868,7 @@
 
       const source = new EventSource(`/api/setlist/progress/${encodeURIComponent(body.job_id)}`);
       activeSetlistSource = source;
+      offerStop("setlist", body.job_id);
 
       source.onmessage = (messageEvent) => {
         try {
@@ -1822,7 +1880,11 @@
       };
 
       source.onerror = () => {
-        if (source !== activeSetlistSource || source.readyState === EventSource.CONNECTING) return;
+        if (source !== activeSetlistSource) return;
+        if (source.readyState === EventSource.CONNECTING) {
+          elements.setlistBatchStatus.textContent = "Reconnecting to setlist…";
+          return;
+        }
         if (activeSetlistSource) {
           setSetlistError("Progress disconnected. Check outputs before running again.");
           closeSetlistStream();

@@ -29,11 +29,15 @@ Check the active paths before downloading. A yellow DEV MODE badge means a path 
 3. Leave audio leveling on for consistent volume. Audition the result at the desk before unmuting the auditorium.
 4. Start the drop once. Wait for **File saved** and confirm the actual file plays in EasyWorship. If progress disconnects, check the destination before retrying.
 
+Choose **Cancel download** to stop a download or conversion. Wait for **Download cancelled** before retrying. If the file has already reached the destination, Sidekick reports the saved file and leaves it there. Closing a tab only disconnects progress.
+
 ## WhatsApp setlist
 
 Paste one service at a time. Choose **Review setlist**. Parsing removes common chat headers, repeated entries and greetings. Compare the list with the original. Add missing entries and correct any titles, item types, URLs or trim times. Use up to 60 items per batch.
 
 **Vault only** starts checked. Uncheck media links for offline use. For online preparation turn Vault only off and confirm the chosen titles and links can be sent to external services. Run the checked items once. Sidekick works through them in order. A failed row does not cancel the next.
+
+Choose **Stop after current item** to finish the current entry and skip the remaining ones. Completed files stay available. A long video can take time to finish.
 
 Check **Needs Review** manually in Lyrics Rescue. Ambiguous titles and fuzzy matches need an operator decision. Use a completed song’s copy or editor action. Uncheck successful rows before retrying others.
 

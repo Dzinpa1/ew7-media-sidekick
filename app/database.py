@@ -10,6 +10,8 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
 
+from app.config import require_local_storage
+
 GHANAIAN_FOLD_TABLE = str.maketrans(
     {
         "ɛ": "e",
@@ -123,23 +125,33 @@ class SongsVault:
     """SQLite persistence and offline search engine for /data/vault.db."""
 
     def __init__(self, db_path: Path, *, initialize: bool = True) -> None:
-        if db_path.name.casefold() == "songs.db" or db_path.is_symlink():
+        if db_path.name.casefold() != "vault.db" or db_path.is_symlink():
             raise ValueError("Only a local Sidekick vault is supported.")
         self.db_path = db_path
         if initialize:
             self.init_db()
 
-    def _connect(self) -> sqlite3.Connection:
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(str(self.db_path), timeout=5.0)
-        conn.execute("PRAGMA foreign_keys=ON")
-        conn.row_factory = sqlite3.Row
-        return conn
+    def _connect(self, *, create: bool = False) -> sqlite3.Connection:
+        path = self.db_path
+        require_local_storage(path.parent, path, *(path.with_name(path.name + suffix)
+                                                 for suffix in ("-wal", "-shm", "-journal")))
+        if create:
+            path.parent.mkdir(parents=True, exist_ok=True)
+        mode = "rwc" if create else "rw"
+        conn = sqlite3.connect(f"{path.absolute().as_uri()}?mode={mode}", uri=True, timeout=5.0)
+        try:
+            conn.execute("PRAGMA foreign_keys=ON")
+            conn.row_factory = sqlite3.Row
+            return conn
+        except sqlite3.Error:
+            conn.close()
+            raise
 
     def init_db(self) -> None:
         """Create the songs table and title/artist indexes if missing."""
-        with closing(self._connect()) as conn, conn:
-            conn.execute("PRAGMA journal_mode=WAL;")
+        with closing(self._connect(create=True)) as conn, conn:
+            if conn.execute("PRAGMA journal_mode=WAL").fetchone()[0].lower() != "wal":
+                raise sqlite3.OperationalError("Vault storage does not support WAL.")
             conn.executescript(
                 """
                 CREATE TABLE IF NOT EXISTS songs (

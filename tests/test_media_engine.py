@@ -225,7 +225,8 @@ def test_cross_drive_atomic_deliver_and_cleanup_on_error(
     src = tmp_path / "staged.mp4"
     src.write_bytes(b"video-data")
 
-    real_replace = os.replace
+    from app.services import media_engine
+    real_replace = media_engine._publish_new
     calls = {"count": 0}
 
     def fake_replace_exdev_once(a: Any, b: Any) -> None:
@@ -234,7 +235,7 @@ def test_cross_drive_atomic_deliver_and_cleanup_on_error(
             raise OSError(errno.EXDEV, "Invalid cross-device link")
         real_replace(a, b)
 
-    monkeypatch.setattr(os, "replace", fake_replace_exdev_once)
+    monkeypatch.setattr(media_engine, "_publish_new", fake_replace_exdev_once)
     delivered = atomic_deliver(src, dest_dir, "Cross Drive Song", ".mp4")
     assert delivered.name == "Cross Drive Song.mp4"
     assert delivered.read_bytes() == b"video-data"
@@ -249,7 +250,7 @@ def test_cross_drive_atomic_deliver_and_cleanup_on_error(
             raise OSError(errno.EXDEV, "Invalid cross-device link")
         raise PermissionError("Target locked")
 
-    monkeypatch.setattr(os, "replace", fake_replace_always_fail)
+    monkeypatch.setattr(media_engine, "_publish_new", fake_replace_always_fail)
     with pytest.raises(PermissionError):
         atomic_deliver(src2, dest_dir, "Locked Song", ".mp4")
     assert list(dest_dir.glob("*.ew7tmp")) == []

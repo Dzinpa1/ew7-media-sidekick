@@ -11,7 +11,7 @@ from app.models import (
     SetlistRunRequest,
     SetlistRunStartResponse,
 )
-from app.progress import stream
+from app.progress import request_cancel, stream
 from app.services.setlist_engine import SetlistEngine
 
 router = APIRouter(prefix="/api/setlist", tags=["setlist"])
@@ -43,6 +43,11 @@ def run_setlist_batch(
         status=batch.status,
         total=len(batch.items),
     )
+
+
+@router.post("/cancel/{job_id}", status_code=202)
+def cancel_job(job_id: str, engine: SetlistEngine = Depends(get_setlist_engine)) -> dict[str, str]:
+    return request_cancel(engine.get_batch(job_id))
 
 
 @router.get("/progress/{job_id}")

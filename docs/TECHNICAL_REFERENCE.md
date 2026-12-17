@@ -19,9 +19,9 @@ Run a single Uvicorn worker. FastAPI serves local static assets and synchronous 
 
 No EasyWorship database integration exists. Do not use the internal Songs.db for migration, search, backup or diagnostics. Watched Resources subfolders and clipboard text are the integration boundary.
 
-SQLite uses WAL and a five-second busy timeout. A write takes BEGIN IMMEDIATE before comparing folded title and artist. Search normalizes diacritics and Ghanaian letters, ranks title and artist before body matches, and scores candidates in Python. This is a scan, so benchmark representative large vaults on the booth PC. The timing test uses a small fixture. The title and artist are the upsert identity. There is no revision history.
+SQLite checks WAL availability at startup and uses a five-second busy timeout. Only initialization may create the vault. Each connection checks the local vault and its journal files for links. A missing vault during a session returns 503. Stop and restore a complete backup before restarting. A write takes BEGIN IMMEDIATE before comparing folded title and artist. Search normalizes diacritics and Ghanaian letters, ranks title and artist before body matches, and scores candidates in Python. This is a scan, so benchmark representative large vaults on the booth PC. The timing test uses a small fixture. The title and artist are the upsert identity. There is no revision history.
 
-Config writes use sibling temporary files and replacement. Malformed settings are backed up before recovery. Unsafe legacy export locations revert to the local default on load. Exports and media use a shared process lock around collision numbering and publication. Cross-volume delivery copies to a hidden-name .ew7tmp beside the target before replacement. Each file publishes atomically. Multi-file deck delivery attempts rollback on I/O failure. A crash between file operations can still leave partial sets. A vault save and text export are separate operations.
+Config writes use sibling temporary files and replacement. Malformed settings are backed up before recovery. Unsafe legacy export locations revert to the local default on load. Exports and media use a shared process lock around collision numbering and publication. Cross-volume delivery copies to a hidden-name .ew7tmp beside the target before publication. Windows uses a non-replacing rename. POSIX uses a hard link and unlinks the staged file. A competing writer causes a numbered retry. Each file publishes atomically. Multi-file deck delivery attempts rollback on I/O failure. A crash between file operations can still leave partial sets. A vault save and text export are separate operations.
 
 ## API map
 
@@ -29,7 +29,7 @@ All paths below start with /api. JSON is the default. Multipart endpoints expect
 
 | Method and suffix | Behavior |
 | --- | --- |
-| GET /health, GET /settings, GET /settings/lan-info | Effective paths, development fallback and media readiness, saved defaults, or localhost-only active LAN URLs & session password |
+| GET /health, GET /settings, GET /settings/lan-info | Effective paths, development fallback and media readiness, saved defaults with a can_manage flag, or localhost-only active LAN URLs & session password |
 | POST /settings, POST /settings/update-ytdlp | Local administrator actions. Binding changes require restart. The updater holds an exclusive gate, uses a recovery copy and checks the version. |
 | GET /lyrics/vault, /lyrics/vault/count | Recent 200 or up to 50 filtered with q. The count endpoint returns the full total. |
 | GET /lyrics/search?q= | Explicit online request with local results, LRCLIB, then DDGS on a miss. Providers can fail independently of the vault. |
@@ -37,7 +37,8 @@ All paths below start with /api. JSON is the default. Multipart endpoints expect
 | GET /media/search?q=, POST /media/inspect | Top five YouTube results or public link metadata. Client renders local placeholders for thumbnails. |
 | POST /media/download | Validate link, trim and preset. Return job_id. |
 | POST /setlist/parse, /setlist/run | Offline checklist or run checked items sequentially. Send vault_only=true for offline mode. The browser defaults to true, the API default remains false for older clients. |
-| GET /media/progress/{job_id}, /setlist/progress/{job_id} | SSE snapshots. Close on terminal media status or batch done. |
+| POST /media/cancel/{job_id}, /setlist/cancel/{job_id} | Request a stop. A 202 acknowledges the request. Check the final snapshot for the outcome. A finished job returns 409. A batch stops after the current item. |
+| GET /media/progress/{job_id}, /setlist/progress/{job_id} | SSE snapshots. Close on saved file, Error, Cancelled or batch done. A resumed stream replays the terminal snapshot even when its ID matches the cursor. |
 | GET or POST /slides/config, /slides/corrections | Read or replace slide settings or correction text |
 | GET /slides/templates, POST /slides/templates/upload | List or validate and save a custom PPTX under data/templates |
 | POST /slides/parse-pdf, /slides/preview, /slides/generate | Parse a text PDF, check supplied text or edited slides, or build combined or split decks |

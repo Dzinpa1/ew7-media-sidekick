@@ -51,11 +51,13 @@ def create_app(
         application.state.config_manager.cleanup_stale_temp()
         if manager.load_settings().lan_bind:
             application.state.lan_password = secrets.token_urlsafe(9)
-            print("Private LAN login for this run: booth /", application.state.lan_password, flush=True)
-        application.state.config_manager.resolve_media_dirs()
-        application.state.vault.init_db()
-        application.state.slide_service.ensure_data_files()
-        yield
+        try:
+            application.state.config_manager.resolve_media_dirs()
+            application.state.vault.init_db()
+            application.state.slide_service.ensure_data_files()
+            yield
+        finally:
+            application.state.lan_password = None
 
     application = FastAPI(
         title="EasyWorship 7 Media Sidekick",
@@ -113,10 +115,10 @@ def create_app(
             content={"detail": exc.message},
         )
 
-    @application.exception_handler(sqlite3.OperationalError)
-    async def vault_error(_request: Request, exc: sqlite3.OperationalError):
+    @application.exception_handler(sqlite3.DatabaseError)
+    async def vault_error(_request: Request, exc: sqlite3.DatabaseError):
         logger.error("Vault operation failed: %s", exc)
-        return JSONResponse({"detail": "Vault unavailable. Check free space and close other instances, then retry."}, status_code=503)
+        return JSONResponse({"detail": "Vault unavailable. Preserve the data folder, check free space and close other instances before retrying."}, status_code=503)
 
     @application.exception_handler(OSError)
     async def file_error(_request: Request, exc: OSError):

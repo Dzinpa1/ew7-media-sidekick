@@ -12,7 +12,7 @@ from app.models import (
     MediaInspectResponse,
     MediaSearchResponse,
 )
-from app.progress import stream
+from app.progress import request_cancel, stream
 from app.services.media_engine import MediaEngine
 
 router = APIRouter(prefix="/api/media", tags=["media"])
@@ -50,6 +50,11 @@ def start_download(
     """Validate and enqueue a background atomic download job."""
     job = engine.start_download_job(payload)
     return MediaDownloadStartResponse(job_id=job.job_id, status=job.event.status)
+
+
+@router.post("/cancel/{job_id}", status_code=202)
+def cancel_job(job_id: str, engine: MediaEngine = Depends(get_media_engine)) -> dict[str, str]:
+    return request_cancel(engine.get_job(job_id))
 
 
 @router.get("/progress/{job_id}")

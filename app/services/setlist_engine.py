@@ -230,6 +230,9 @@ def parse_whatsapp_setlist(
             if _is_noise_or_section_header(label_hint):
                 label_hint = ""
 
+            if len(label_hint) > 300:
+                raise SetlistEngineError("Use up to 300 characters per media title.", 422)
+
             for raw_url in urls:
                 clean_url = raw_url.rstrip(").,;!?]}>")
                 if not clean_url or clean_url in seen_urls:
@@ -305,6 +308,7 @@ class SetlistBatchState:
     completed: int = 0
     current_item_id: str | None = None
     done: bool = False
+    cancel: threading.Event = field(default_factory=threading.Event)
     vault_only: bool = False
     version: int = 0
     history: list[SetlistBatchProgressEvent] = field(default_factory=list)
@@ -313,7 +317,7 @@ class SetlistBatchState:
     def snapshot(self) -> SetlistBatchProgressEvent:
         return SetlistBatchProgressEvent(
             job_id=self.job_id,
-            status="completed" if self.done else "running",
+            status=self.status,
             completed=self.completed,
             total=len(self.items),
             current_item_id=self.current_item_id,
@@ -413,6 +417,11 @@ class SetlistEngine:
     ) -> None:
         try:
             for idx, item in enumerate(confirmed):
+                if batch.cancel.is_set():
+                    for pending in batch.items[idx:]:
+                        pending.status = "cancelled"
+                        pending.message = "Skipped by operator"
+                    break
                 res_slot = batch.items[idx]
                 batch.current_item_id = item.id
                 res_slot.status = "running"
@@ -443,7 +452,7 @@ class SetlistEngine:
         finally:
             with batch.condition:
                 batch.current_item_id = None
-                batch.status = "completed"
+                batch.status = "cancelled" if batch.completed < len(batch.items) else "completed"
                 batch.done = True
                 batch.emit()
 

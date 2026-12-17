@@ -32,7 +32,9 @@ HTTP is unencrypted. Paired operators can read and save songs, change slide defa
 
 ## Back up, upgrade and recover
 
-Wait for downloads and batches to finish. Right-click the Sidekick icon in the Windows system tray and choose **Exit Sidekick** (or run `stop_sidekick.bat`) and wait for it to exit cleanly. Back up **all** of `data` to a separate secure device, including any vault journal, WAL and SHM files, custom templates and exports. Verify the copy. An application backup covers code only.
+Wait for downloads and batches to finish. Right-click the Sidekick icon in the Windows system tray and choose **Exit Sidekick** (or run `stop_sidekick.bat`) and wait for it to exit cleanly. If the stop command cannot confirm shutdown, check the tray and wait for active work to finish. The stop command never forces a process to exit using a saved process number. Confirm the tray icon has disappeared before copying files.
+
+Back up **all** of `data` to a separate secure device, including any vault journal, WAL and SHM files, custom templates and exports. Verify the copy. An application backup covers code only.
 
 From the clean USB release run `update_sidekick.bat` and enter the existing installation path. Alternatively use one of the following commands on a trusted Windows PC with the target accessible locally.
 
@@ -52,6 +54,7 @@ The updater stages and verifies files beside the installation before replacing c
 | Desktop shortcut missing or outdated | Run `create_desktop_shortcut.bat` from the current installation as the booth user. Windows supplies the Desktop location, including OneDrive or a redirected folder. If it is unavailable, use `start_sidekick.bat` directly and retry when the folder is writable. Keep OneDrive settings unchanged. Recreate the shortcut after moving the installation or changing drives. |
 | Browser cannot connect | Check the system tray icon, `data\sidekick.log`, or run `start_sidekick_console.bat` to inspect startup errors or port 8000 conflicts. |
 | DEV MODE or missing media | Verify both folder names and write permissions. Inspect the displayed fallback paths. Files already saved there stay there. |
+| Media update could not restore the previous version | Stop Sidekick. Preserve the named recovery copy in the bin folder. Restore the media tool from a verified release or the known working backup, then confirm its version in Settings before the next download. |
 | Media tools missing | Check the four executables and any antivirus quarantine. Restore from a trusted release. |
 | Online search or download fails | Confirm internet access and a public link. Between services try Settings → Update yt-dlp Engine when idle. HTTP 409 means another job or update is running. |
 | Vault unavailable or export fails | Check free space and local write permissions. Close duplicate instances and open decks. Preserve the entire data folder before recovery. |

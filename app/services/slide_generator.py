@@ -28,7 +28,7 @@ from pptx.oxml.ns import qn
 from pptx.util import Inches
 from pydantic import ValidationError
 
-from app.config import PROJECT_ROOT, ConfigManager
+from app.config import PROJECT_ROOT, ConfigManager, require_local_storage
 from app.models import (
     CorrectionRule,
     CorrectionsResponse,
@@ -886,6 +886,7 @@ class SlideGeneratorService:
 
     def ensure_data_files(self) -> None:
         """Create /data/templates, default slide_config.json, and corrections.txt if missing."""
+        require_local_storage(self.config_manager.data_dir, self.templates_dir, self.slide_config_path, self.corrections_path)
         self.config_manager.data_dir.mkdir(parents=True, exist_ok=True)
         self.templates_dir.mkdir(parents=True, exist_ok=True)
         if not self.slide_config_path.exists():
@@ -895,6 +896,7 @@ class SlideGeneratorService:
 
     @staticmethod
     def _atomic_write_text(dest: Path, content: str) -> None:
+        require_local_storage(dest.parent, dest)
         dest.parent.mkdir(parents=True, exist_ok=True)
         tmp = dest.parent / f".{dest.name}.{uuid.uuid4().hex[:8]}.tmp"
         try:
@@ -910,6 +912,7 @@ class SlideGeneratorService:
     # --- Slide Config (/data/slide_config.json) ---
 
     def load_slide_config(self) -> SlideConfig:
+        require_local_storage(self.config_manager.data_dir, self.templates_dir, self.slide_config_path, self.corrections_path)
         self.config_manager.data_dir.mkdir(parents=True, exist_ok=True)
         if not self.slide_config_path.exists():
             defaults = SlideConfig()
@@ -941,12 +944,13 @@ class SlideGeneratorService:
     # --- Corrections (/data/corrections.txt) ---
 
     def load_corrections(self) -> CorrectionsResponse:
+        require_local_storage(self.corrections_path.parent, self.corrections_path)
         if not self.corrections_path.exists():
             self._atomic_write_text(self.corrections_path, CORRECTIONS_HELP)
         try:
             raw_text = self.corrections_path.read_text(encoding="utf-8-sig")
-        except OSError:
-            raw_text = CORRECTIONS_HELP
+        except UnicodeError as exc:
+            raise SlideGeneratorError("Save the corrections file as UTF-8 and try again.", 422) from exc
         return CorrectionsResponse(raw_text=raw_text, rules=parse_corrections_text(raw_text))
 
     def save_corrections(self, raw_text: str) -> CorrectionsResponse:
@@ -965,6 +969,7 @@ class SlideGeneratorService:
             PROJECT_ROOT / "reference_v1_1" / "kjv_bible.json",
         )
         for cand in candidates:
+            require_local_storage(cand.parent, cand)
             if cand.is_file():
                 return cand
         return None
@@ -1013,6 +1018,7 @@ class SlideGeneratorService:
         """Look up KJV verse offline (reading /data/bible_cache.json then kjv_bible.json)."""
         norm_ref = normalize_reference(reference)
         cache: dict[str, str] = {}
+        require_local_storage(self.bible_cache_path.parent, self.bible_cache_path)
         if self.bible_cache_path.is_file():
             try:
                 loaded = json.loads(self.bible_cache_path.read_text(encoding="utf-8"))
@@ -1044,6 +1050,7 @@ class SlideGeneratorService:
             PROJECT_ROOT / "reference_v1_1" / DEFAULT_TEMPLATE_FILENAME,
         )
         for cand in candidates:
+            require_local_storage(cand.parent, cand)
             if cand.is_file():
                 return cand
         return None
@@ -1081,6 +1088,7 @@ class SlideGeneratorService:
         return self.get_default_template_path()
 
     def list_templates(self) -> SlideTemplatesResponse:
+        require_local_storage(self.templates_dir.parent, self.templates_dir)
         self.templates_dir.mkdir(parents=True, exist_ok=True)
         templates: list[SlideTemplateInfo] = []
         default_path = self.get_default_template_path()
@@ -1138,8 +1146,9 @@ class SlideGeneratorService:
 
         safe_stem = sanitize_filename(Path(raw_name).stem, max_len=100)
         job_dir = self.config_manager.temp_dir / f"tpl-{uuid.uuid4().hex[:10]}"
+        require_local_storage(self.config_manager.temp_dir, self.templates_dir.parent, self.templates_dir)
+        job_dir.mkdir(parents=True, exist_ok=False)
         try:
-            job_dir.mkdir(parents=True, exist_ok=True)
             staged = job_dir / f"{safe_stem}.pptx"
             staged.write_bytes(content)
 
@@ -1174,16 +1183,22 @@ class SlideGeneratorService:
             reader = pypdf.PdfReader(io.BytesIO(pdf_bytes))
             if len(reader.pages) > 50:
                 raise SlideGeneratorError("Use a bulletin with at most 50 pages.")
-            text = "\n".join((page.extract_text() or "") for page in reader.pages)
+            pages = []
+            length = 0
+            for page in reader.pages:
+                chunk = page.extract_text() or ""
+                length += len(chunk) + bool(pages)
+                if length > 100000:
+                    raise SlideGeneratorError("Use a shorter bulletin.")
+                pages.append(chunk)
+            text = "\n".join(pages)
             if not text.strip():
                 raise SlideGeneratorError("No selectable text found. Paste the bulletin text instead.")
-            if len(text) > 100000:
-                raise SlideGeneratorError("Use a shorter bulletin.")
             return text
         except SlideGeneratorError:
             raise
         except Exception as exc:
-            raise SlideGeneratorError(f"Could not read PDF file: {exc}", 400) from exc
+            raise SlideGeneratorError("Could not read this PDF. Check the file or paste the text.", 400) from exc
 
     def _parse_text_to_slides(
         self,
@@ -1464,8 +1479,9 @@ class SlideGeneratorService:
         job_dir = self.config_manager.temp_dir / f"slides-{uuid.uuid4().hex[:10]}"
         generated: list[GeneratedDeckFile] = []
 
+        require_local_storage(self.config_manager.temp_dir, self.templates_dir.parent, self.templates_dir)
+        job_dir.mkdir(parents=True, exist_ok=False)
         try:
-            job_dir.mkdir(parents=True, exist_ok=True)
             for deck_type, base_name, deck_slides in decks_to_build:
                 staged_path = job_dir / f"{base_name}.pptx"
                 build_from_template(deck_slides, template_path, staged_path, config)

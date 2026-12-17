@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import shutil
+import stat
 import subprocess
 import threading
 import time
@@ -34,6 +35,19 @@ class ResolvedMediaDirs:
     ew7_audio_ok: bool
 
 
+def require_local_storage(*paths: Path) -> None:
+    """Reject redirected files and folders, including Windows junctions."""
+    for path in paths:
+        if path.is_symlink() or path.is_junction():
+            raise OSError(f"Redirected Sidekick storage: {path.name}")
+        try:
+            info = path.stat()
+        except FileNotFoundError:
+            continue
+        if stat.S_ISREG(info.st_mode) and info.st_nlink > 1:
+            raise OSError(f"Shared Sidekick storage file: {path.name}")
+
+
 class ConfigManager:
     """Manages /data/config.json, Dev-Mode auto-fallback, /temp hygiene, and /bin checks."""
 
@@ -58,12 +72,15 @@ class ConfigManager:
 
     def ensure_runtime_dirs(self) -> None:
         """Create required persistent and staging directories if missing."""
+        require_local_storage(self.data_dir, self.config_path)
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.exports_dir.mkdir(parents=True, exist_ok=True)
+        require_local_storage(self.temp_dir)
         self.temp_dir.mkdir(parents=True, exist_ok=True)
 
     def cleanup_stale_temp(self, max_age_seconds: int = 3600) -> int:
         """Remove orphaned files/folders inside /temp older than max_age_seconds."""
+        require_local_storage(self.temp_dir)
         self.temp_dir.mkdir(parents=True, exist_ok=True)
         cutoff = time.time() - max_age_seconds
         removed = 0
@@ -87,13 +104,13 @@ class ConfigManager:
         check = folder
         while True:
             if check.is_symlink() or check.is_junction():
-                raise ValueError("Exports must stay in the local data folder.")
+                raise OSError("Exports must stay in the local data folder.")
             if check == self.base_dir or check == check.parent:
                 break
             check = check.parent
         resolved = folder.resolve()
         if not resolved.is_relative_to(self.data_dir.resolve()):
-            raise ValueError("Exports must stay in the local data folder.")
+            raise OSError("Exports must stay in the local data folder.")
         resolved.mkdir(parents=True, exist_ok=True)
         return resolved
 
@@ -117,6 +134,7 @@ class ConfigManager:
 
     def _load_settings(self) -> AppSettings:
         """Load settings from /data/config.json, auto-creating defaults when missing or corrupt."""
+        require_local_storage(self.data_dir, self.config_path)
         self.data_dir.mkdir(parents=True, exist_ok=True)
 
         if not self.config_path.exists():
@@ -155,6 +173,7 @@ class ConfigManager:
 
     def _save_settings(self, settings: AppSettings) -> AppSettings:
         """Atomically persist settings to /data/config.json."""
+        require_local_storage(self.data_dir, self.config_path)
         self.data_dir.mkdir(parents=True, exist_ok=True)
         tmp_path = self.data_dir / f".config.{uuid.uuid4().hex}.tmp"
         payload = json.dumps(settings.model_dump(), indent=2) + "\n"
@@ -201,6 +220,7 @@ class ConfigManager:
                 and target.is_dir()):
             return target, False
 
+        require_local_storage(self.data_dir, fallback_dir.parent, fallback_dir)
         try:
             fallback_dir.mkdir(parents=True, exist_ok=True)
         except OSError as exc:

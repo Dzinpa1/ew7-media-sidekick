@@ -43,6 +43,7 @@ WM_ENDSESSION = 0x0016
 WM_COMMAND = 0x0111
 WM_USER = 0x0400
 WM_TRAYICON = WM_USER + 20
+WM_STOP_IF_IDLE = WM_USER + 21
 WM_LBUTTONUP = 0x0202
 WM_LBUTTONDBLCLK = 0x0203
 WM_RBUTTONUP = 0x0205
@@ -69,11 +70,9 @@ TPM_BOTTOMALIGN = 0x0020
 TPM_RIGHTBUTTON = 0x0002
 
 MB_OK = 0x00000000
-MB_YESNO = 0x00000004
 MB_ICONERROR = 0x00000010
 MB_ICONWARNING = 0x00000030
 MB_ICONINFORMATION = 0x00000040
-IDYES = 6
 
 ERROR_ALREADY_EXISTS = 183
 
@@ -105,6 +104,9 @@ def resolve_pythonw_executable(base_dir: Path | None = None) -> Path:
 
 def configure_desktop_logging(data_dir: Path, *, force_file_streams: bool = False) -> Path:
     """Redirect None/windowless stdout & stderr to a rotating UTF-8 log under /data/sidekick.log."""
+    from app.config import require_local_storage
+
+    require_local_storage(data_dir, data_dir / "sidekick.log", data_dir / "sidekick.log.1")
     data_dir.mkdir(parents=True, exist_ok=True)
     log_path = data_dir / "sidekick.log"
     backup_path = data_dir / "sidekick.log.1"
@@ -137,6 +139,9 @@ def write_pid_file(data_dir: Path, pid: int | None = None) -> Path:
     """Persist the active Sidekick PID to /data/sidekick.pid."""
     data_dir.mkdir(parents=True, exist_ok=True)
     pid_path = data_dir / "sidekick.pid"
+    from app.config import require_local_storage
+
+    require_local_storage(data_dir, pid_path)
     pid_path.write_text(f"{pid or os.getpid()}\n", encoding="utf-8")
     return pid_path
 
@@ -423,49 +428,26 @@ class SingleInstanceLock:
 
 
 def request_graceful_stop(data_dir: Path, *, port: int = DEFAULT_PORT, timeout: float = 6.0) -> bool:
-    """Stop a running Sidekick desktop instance gracefully via WM_CLOSE (fallback to PID file)."""
-    signaled = False
-    if os.name == "nt":
-        user32 = ctypes.windll.user32
-        user32.FindWindowW.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p]
-        user32.FindWindowW.restype = ctypes.c_void_p
-        user32.PostMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_ssize_t]
-        user32.PostMessageW.restype = ctypes.c_bool
+    """Signal only the tray window. Never kill a process identified by a stale PID."""
+    if os.name != "nt":
+        return False
+    user32 = ctypes.windll.user32
+    user32.FindWindowW.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p]
+    user32.FindWindowW.restype = ctypes.c_void_p
+    user32.PostMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_ssize_t]
+    user32.PostMessageW.restype = ctypes.c_int
 
-        hwnd = user32.FindWindowW(TRAY_WINDOW_CLASS, TRAY_WINDOW_TITLE)
-        if hwnd:
-            user32.PostMessageW(hwnd, WM_CLOSE, 0, 0)
-            signaled = True
-
-    if signaled:
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
-            if not is_server_healthy(port=port, timeout=0.4):
-                remove_pid_file(data_dir)
-                return True
-            time.sleep(0.2)
-
-    pid_path = data_dir / "sidekick.pid"
-    if pid_path.is_file():
-        pid_text = pid_path.read_text(encoding="utf-8").strip()
-        if pid_text.isdigit() and os.name == "nt":
-            creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-            subprocess.run(
-                [
-                    str(Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "taskkill.exe"),
-                    "/PID",
-                    pid_text,
-                    "/T",
-                    "/F",
-                ],
-                capture_output=True,
-                timeout=8,
-                creationflags=creationflags,
-                check=False,
-            )
-            remove_pid_file(data_dir)
+    hwnd = user32.FindWindowW(TRAY_WINDOW_CLASS, TRAY_WINDOW_TITLE)
+    if not hwnd or not user32.PostMessageW(hwnd, WM_STOP_IF_IDLE, 0, 0):
+        return False
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if not user32.FindWindowW(TRAY_WINDOW_CLASS, TRAY_WINDOW_TITLE) and not is_server_healthy(
+            port=port, timeout=0.4
+        ) and not (data_dir / "sidekick.pid").exists():
             return True
-    return signaled
+        time.sleep(0.2)
+    return False
 
 
 # --------------------------------------------------------------------------
@@ -525,9 +507,9 @@ class SidekickServerRunner:
         try:
             media_busy = self.app.state.media_engine.has_active_jobs()
             setlist_busy = self.app.state.setlist_engine.has_active_batches()
-            return bool(media_busy or setlist_busy)
+            return bool(media_busy or setlist_busy or self.app.state.media_engine.updating)
         except Exception:
-            return False
+            return True
 
     def lan_summary(self) -> str | None:
         from app.routers.settings import get_lan_ipv4_addresses
@@ -760,14 +742,13 @@ def _run_windows_tray(runner: SidekickServerRunner, log_path: Path) -> None:
             open_local_path(log_path)
         elif cmd_id == CMD_EXIT:
             if runner.has_active_work():
-                choice = show_message_box(
+                show_message_box(
                     APP_TITLE,
-                    "A media download or setlist prep batch is still running.\n\n"
-                    "Exit Sidekick anyway?",
-                    MB_YESNO | MB_ICONWARNING,
+                    "Sidekick is still working. Wait for the update or job to finish, "
+                    "or stop your download or setlist in the browser before exiting.",
+                    MB_OK | MB_ICONWARNING,
                 )
-                if choice != IDYES:
-                    return
+                return
             user32.PostMessageW(hwnd, WM_CLOSE, 0, 0)
 
     def _wnd_proc(hwnd: int, msg: int, wparam: int, lparam: int) -> int:
@@ -790,6 +771,10 @@ def _run_windows_tray(runner: SidekickServerRunner, log_path: Path) -> None:
             return 0
         elif msg == WM_QUERYENDSESSION:
             return 1
+        elif msg == WM_STOP_IF_IDLE:
+            if not runner.has_active_work():
+                user32.PostMessageW(hwnd, WM_CLOSE, 0, 0)
+            return 0
         elif msg in (WM_CLOSE, WM_ENDSESSION):
             _remove_tray_icon()
             user32.DestroyWindow(hwnd)
@@ -859,7 +844,11 @@ def run_desktop_app(
     """Launch Sidekick windowlessly with single-instance protection, tray icon, and graceful shutdown."""
     root = (base_dir or PROJECT_ROOT).resolve()
     data_dir = root / "data"
-    log_path = configure_desktop_logging(data_dir)
+    try:
+        log_path = configure_desktop_logging(data_dir)
+    except OSError:
+        show_message_box(APP_TITLE, "Check the local data folder and log permissions.", MB_OK | MB_ICONERROR)
+        return 1
 
     lock = SingleInstanceLock(MUTEX_NAME)
     if not lock.acquire():
@@ -942,7 +931,10 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.stop:
         stopped = request_graceful_stop(root / "data", port=args.port)
-        print("[OK] Sidekick stopped cleanly." if stopped else "Sidekick does not appear to be running.")
+        if not stopped:
+            print("Stop not confirmed. Check the system tray and wait for active jobs before upgrading.")
+            return 1
+        print("[OK] Sidekick stopped cleanly.")
         return 0
     if args.create_shortcut:
         try:

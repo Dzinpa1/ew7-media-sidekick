@@ -34,7 +34,10 @@ class AppSettings(BaseModel):
         if not cleaned:
             raise ValueError("Directory path must not be blank.")
         path = PureWindowsPath(cleaned)
-        if (cleaned.startswith(("\\\\", "//")) or ".." in path.parts
+        if (any(part.endswith((" ", ".")) or any(ord(c) < 32 for c in part)
+                or re.fullmatch(r"(?i)(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[1-9¹²³])",
+                                part.partition(".")[0].rstrip()) for part in path.parts)
+                or cleaned.startswith(("\\\\", "//")) or ".." in path.parts
                 or any(c in cleaned for c in '\0<>|"*?') or ":" in cleaned[len(path.drive):]
                 or (path.drive and not path.root)
                 or any(part.rstrip(" .").casefold() in {"songs.db", "reference_v1_1"} for part in path.parts)):
@@ -45,7 +48,10 @@ class AppSettings(BaseModel):
     @classmethod
     def local_exports(cls, value: str) -> str:
         parts = PureWindowsPath(value).parts
-        if len(parts) < 2 or parts[0] != "data" or parts[1].lower() in {"templates", "dev_ew7"}:
+        reserved = {"templates", "dev_ew7", "config.json", "slide_config.json", "corrections.txt",
+                    "bible_cache.json", "kjv_bible.json", "sidekick.pid", "sidekick.log", "sidekick.log.1",
+                    "vault.db", "vault.db-shm", "vault.db-wal", "vault.db-journal"}
+        if len(parts) < 2 or parts[0] != "data" or parts[1].casefold() in reserved:
             raise ValueError("Use a relative export folder under data, such as ./data/exports.")
         return value.replace("\\", "/")
 
@@ -53,6 +59,7 @@ class AppSettings(BaseModel):
 class SettingsResponse(AppSettings):
     """Settings response enriched with live resolved target folders."""
 
+    can_manage: bool = True
     dev_mode: bool
     active_videos_dir: str
     active_audio_dir: str
@@ -126,10 +133,10 @@ class MediaDownloadRequest(BaseModel):
 
     url: str = Field(min_length=1, max_length=4096)
     preset: Literal["720p", "1080p", "mp3"] = "720p"
-    start_time: str | None = None
-    end_time: str | None = None
+    start_time: str | None = Field(default=None, max_length=32)
+    end_time: str | None = Field(default=None, max_length=32)
     loudnorm: bool | None = None
-    title_override: str | None = None
+    title_override: str | None = Field(default=None, max_length=1024)
 
 
 class MediaDownloadStartResponse(BaseModel):
@@ -145,6 +152,7 @@ class MediaProgressEvent(BaseModel):
     status: str
     percent: float = 0.0
     speed: str = ""
+    destination: str | None = None
     filename: str | None = None
     error: str | None = None
 
@@ -205,7 +213,7 @@ class LyricsSearchResponse(BaseModel):
 class LyricsFormatRequest(BaseModel):
     """Projection hygiene formatting request for /api/lyrics/format."""
 
-    raw_lyrics: str = ""
+    raw_lyrics: str = Field(default="", max_length=60000)
     strip_headers: bool = True
     slide_lines: Literal[2, 4] = 2
     clean_caps_punctuation: bool = True
@@ -266,8 +274,8 @@ class SetlistItem(BaseModel):
     checked: bool = True
     preset: Literal["720p", "1080p", "mp3"] = "720p"
     loudnorm: bool = True
-    start_time: str | None = None
-    end_time: str | None = None
+    start_time: str | None = Field(default=None, max_length=32)
+    end_time: str | None = Field(default=None, max_length=32)
     in_vault: bool = False
     vault_song_id: int | None = None
     vault_title: str | None = None
@@ -305,7 +313,7 @@ class SetlistItemResult(BaseModel):
     title: str
     url: str | None = None
     preset: Literal["720p", "1080p", "mp3"] = "720p"
-    status: Literal["pending", "running", "done", "needs_review", "error"] = "pending"
+    status: Literal["pending", "running", "done", "needs_review", "error", "cancelled"] = "pending"
     message: str = ""
     filename: str | None = None
     source: str | None = None
@@ -319,7 +327,7 @@ class SetlistBatchProgressEvent(BaseModel):
     """SSE payload emitted by /api/setlist/progress/{job_id}."""
 
     job_id: str
-    status: Literal["running", "completed"]
+    status: Literal["running", "completed", "cancelled"]
     completed: int
     total: int
     current_item_id: str | None = None

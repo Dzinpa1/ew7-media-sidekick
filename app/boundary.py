@@ -6,7 +6,8 @@ import secrets
 
 from starlette.datastructures import MutableHeaders
 from starlette.requests import Request
-from starlette.responses import PlainTextResponse
+from starlette.exceptions import HTTPException
+from starlette.responses import JSONResponse, PlainTextResponse
 
 MAX_BODY = 26 * 1024 * 1024
 LOCAL = {"127.0.0.1", "::1", "localhost"}
@@ -18,7 +19,7 @@ HEADERS = {
 }
 
 
-class _BodyTooLargeError(Exception):
+class _BodyTooLargeError(HTTPException):
     """Raised internally when a streamed request body exceeds MAX_BODY."""
 
 
@@ -67,7 +68,7 @@ class BoothBoundary:
             length = req.headers.get("content-length")
             if length is not None:
                 if not length.isdecimal() or len(length) > 10 or int(length) > MAX_BODY:
-                    return await PlainTextResponse("Provide a file under 25 MB.", 413)(scope, receive, send)
+                    return await JSONResponse({"detail": "Provide a file under 25 MB."}, 413, headers=HEADERS)(scope, receive, send)
 
             received = 0
 
@@ -77,7 +78,7 @@ class BoothBoundary:
                 if message.get("type") == "http.request":
                     received += len(message.get("body", b""))
                     if received > MAX_BODY:
-                        raise _BodyTooLargeError()
+                        raise _BodyTooLargeError(413, "Provide a file under 25 MB.")
                 return message
 
             bounded_receive = _capped_receive
@@ -95,4 +96,4 @@ class BoothBoundary:
             await self.app(scope, bounded_receive, send_headers)
         except _BodyTooLargeError:
             if not response_started:
-                await PlainTextResponse("Provide a file under 25 MB.", 413)(scope, receive, send)
+                await JSONResponse({"detail": "Provide a file under 25 MB."}, 413, headers=HEADERS)(scope, receive, send)

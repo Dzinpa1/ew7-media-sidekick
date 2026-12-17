@@ -43,9 +43,9 @@ def get_health(manager: ConfigManager = Depends(get_config_manager)) -> HealthRe
 
 
 @router.get("/settings", response_model=SettingsResponse)
-def get_settings(manager: ConfigManager = Depends(get_config_manager)) -> SettingsResponse:
+def get_settings(request: Request, manager: ConfigManager = Depends(get_config_manager)) -> SettingsResponse:
     """Return current /data/config.json settings and active resolved output folders."""
-    return manager.get_settings_response()
+    return manager.get_settings_response().model_copy(update={"can_manage": is_local_request(request)})
 
 
 @router.post("/settings", response_model=SettingsResponse)
@@ -94,7 +94,9 @@ def get_lan_info(
     cfg = manager.load_settings()
     pin = getattr(request.app.state, "lan_password", None)
     active = bool(pin)
-    urls = [f"http://{ip}:8000" for ip in get_lan_ipv4_addresses()] if active else []
+    server = request.scope.get("server")
+    port = server[1] if server else 8000
+    urls = [f"http://{ip}:{port}" for ip in get_lan_ipv4_addresses()] if active else []
     return {
         "lan_bind": cfg.lan_bind,
         "lan_active": active,
