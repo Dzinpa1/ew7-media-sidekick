@@ -46,6 +46,7 @@ def _create_fake_project(root: Path, *, omit_binary: str | None = None, omit_pkg
     (root / "docs" / "USER_GUIDE.md").write_text("# User Guide\n", encoding="utf-8")
     (root / "docs" / "DEPLOYMENT_GUIDE.md").write_text("# Deploy Guide\n", encoding="utf-8")
 
+    (root / "docs" / "TECHNICAL_REFERENCE.md").write_text("# Reference", encoding="utf-8")
     # Portable /bin executables
     (root / "bin").mkdir(parents=True)
     for binary in REQUIRED_BINARIES:
@@ -107,10 +108,9 @@ def test_update_sidekick_bat_preserves_data_and_creates_backup() -> None:
     bat = (PROJECT_ROOT / "update_sidekick.bat").read_text(encoding="utf-8")
     assert "TARGET_DIR" in bat
     assert "_BACKUP" in bat
-    assert "for %%D in (app static bin runtime reference_v1_1 docs)" in bat
-    # Ensure robocopy never mirrors 'data'
-    assert "robocopy" in bat
-    assert "%%D in (app static bin runtime reference_v1_1 docs data)" not in bat
+    assert "DisableDelayedExpansion" in bat
+    assert "package_portable.py" in bat and '--source-bundle "." --upgrade "%TARGET_DIR%\\."' in bat
+    assert "/MIR" not in bat and "robocopy" not in bat
 
 
 def test_portable_bundle_includes_required_and_excludes_dev_artifacts(tmp_path: Path) -> None:
@@ -121,6 +121,9 @@ def test_portable_bundle_includes_required_and_excludes_dev_artifacts(tmp_path: 
 
     built = build_portable_bundle(proj, out, embed_zip=embed_zip)
     assert built == out
+    sums = (out / "SHA256SUMS").read_text(encoding="utf-8").splitlines()
+    assert any(line.endswith("  app/main.py") for line in sums)
+    assert any(line.endswith("  docs/TECHNICAL_REFERENCE.md") for line in sums)
 
     # Required runtime, ._pth config, binaries, reference assets, and empty data/temp
     assert (out / "runtime" / "python.exe").is_file()
@@ -217,3 +220,83 @@ def test_upgrade_installation_overwrites_code_and_preserves_church_data(tmp_path
     for fpath, expected in protected_files.items():
         assert fpath.is_file()
         assert fpath.read_bytes() == expected
+
+
+def _test_release(tmp_path):
+    project = tmp_path / "source"
+    _create_fake_project(project)
+    return build_portable_bundle(
+        project, tmp_path / "USB ! copy", embed_zip=_create_stub_embed_zip(tmp_path / "runtime.zip")
+    )
+
+
+def test_upgrade_preserves_references_and_older_backup(tmp_path):
+    import shutil
+
+    release = _test_release(tmp_path)
+    install = tmp_path / "Church ! PC"
+    shutil.copytree(release, install)
+    origin = install / "reference_v1_1"
+    stamps = {asset: asset.stat().st_mtime_ns for asset in origin.iterdir()}
+    (origin / "notes.txt").write_bytes(b"keep")
+    (install / "data" / "vault.db-shm").write_bytes(b"preserve")
+    prior = install.with_name(install.name + "_BACKUP")
+    prior.mkdir()
+    (prior / "keep").write_bytes(b"keep")
+    backup = upgrade_installation(release, install)
+    assert backup != prior and (prior / "keep").is_file()
+    assert (origin / "notes.txt").read_bytes() == b"keep"
+    assert (install / "data/vault.db-shm").read_bytes() == b"preserve"
+    assert all(file.stat().st_mtime_ns == stamp for file, stamp in stamps.items())
+
+
+def test_upgrade_rejects_incomplete_or_changed_release(tmp_path):
+    import shutil
+
+    release = _test_release(tmp_path)
+    install = tmp_path / "Church PC"
+    shutil.copytree(release, install)
+    (release / "static/app.js").write_bytes(b"changed")
+    with pytest.raises(PackagingError, match="changed"):
+        upgrade_installation(release, install)
+    assert (install / "static/app.js").read_bytes() != b"changed"
+    with pytest.raises(PackagingError):
+        upgrade_installation(release, release / "data")
+
+
+def test_rollback_after_locked_file(tmp_path, monkeypatch):
+    import shutil
+
+    release = _test_release(tmp_path)
+    install = tmp_path / "Church PC"
+    shutil.copytree(release, install)
+    (install / "app/main.py").write_bytes(b"previous")
+    (install / "data/config.json").write_bytes(b"preserve")
+    rename = Path.rename
+
+    def locked(source, target):
+        if source == install / "runtime":
+            raise PermissionError("in use")
+        return rename(source, target)
+
+    monkeypatch.setattr(Path, "rename", locked)
+    with pytest.raises(PackagingError, match="rolled back"):
+        upgrade_installation(release, install)
+    assert (install / "app/main.py").read_bytes() == b"previous"
+    assert (install / "data/config.json").read_bytes() == b"preserve"
+    assert (install / "static/index.html").is_file()
+
+
+def test_build_never_deletes_arbitrary_output_or_occupied_install(tmp_path):
+    project = tmp_path / "project"
+    _create_fake_project(project)
+    embed = _create_stub_embed_zip(tmp_path / "python.zip")
+    for target in (project, project / "data", project / "reference_v1_1", tmp_path):
+        with pytest.raises(PackagingError):
+            build_portable_bundle(project, target, embed_zip=embed)
+    out = build_portable_bundle(project, tmp_path / "dist", embed_zip=embed)
+    build_portable_bundle(project, out, embed_zip=embed)
+    (out / "data/vault.db").write_bytes(b"keep")
+    with pytest.raises(PackagingError):
+        build_portable_bundle(project, out, embed_zip=embed)
+    assert (out / "data/vault.db").read_bytes() == b"keep"

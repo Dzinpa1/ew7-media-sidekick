@@ -2,10 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
-import json
-from typing import AsyncIterator
-
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 
@@ -16,6 +12,7 @@ from app.models import (
     MediaInspectResponse,
     MediaSearchResponse,
 )
+from app.progress import stream
 from app.services.media_engine import MediaEngine
 
 router = APIRouter(prefix="/api/media", tags=["media"])
@@ -28,7 +25,7 @@ def get_media_engine(request: Request) -> MediaEngine:
 
 @router.get("/search", response_model=MediaSearchResponse)
 def search_media(
-    q: str = Query(default="", description="YouTube search query"),
+    q: str = Query(default="", max_length=240, description="YouTube search query"),
     engine: MediaEngine = Depends(get_media_engine),
 ) -> MediaSearchResponse:
     """Run ytsearch5 via portable yt-dlp and return top 5 video results."""
@@ -66,31 +63,4 @@ async def stream_progress(
     if job is None:
         raise HTTPException(status_code=404, detail=f"Download job '{job_id}' not found.")
 
-    async def event_generator() -> AsyncIterator[str]:
-        sent_idx = 0
-        while True:
-            with job.condition:
-                pending = list(job.history[sent_idx:])
-                is_done = job.done
-
-            for evt in pending:
-                sent_idx += 1
-                yield f"data: {json.dumps(evt.model_dump())}\n\n"
-
-            if is_done:
-                break
-
-            if await request.is_disconnected():
-                break
-
-            await asyncio.sleep(0.08)
-
-    return StreamingResponse(
-        event_generator(),
-        media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "Connection": "keep-alive",
-            "X-Accel-Buffering": "no",
-        },
-    )
+    return stream(job, request)

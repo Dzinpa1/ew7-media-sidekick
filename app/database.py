@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import sqlite3
 import unicodedata
+from contextlib import closing
 from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
@@ -121,22 +122,24 @@ def _score_song(folded_query: str, q_tokens: list[str], row: dict[str, Any]) -> 
 class SongsVault:
     """SQLite persistence and offline search engine for /data/vault.db."""
 
-    def __init__(self, db_path: Path) -> None:
+    def __init__(self, db_path: Path, *, initialize: bool = True) -> None:
+        if db_path.name.casefold() == "songs.db" or db_path.is_symlink():
+            raise ValueError("Only a local Sidekick vault is supported.")
         self.db_path = db_path
-        self.init_db()
+        if initialize:
+            self.init_db()
 
     def _connect(self) -> sqlite3.Connection:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(str(self.db_path), timeout=5.0)
+        conn.execute("PRAGMA foreign_keys=ON")
         conn.row_factory = sqlite3.Row
         return conn
 
     def init_db(self) -> None:
         """Create the songs table and title/artist indexes if missing."""
-        with self._connect() as conn:
+        with closing(self._connect()) as conn, conn:
             conn.execute("PRAGMA journal_mode=WAL;")
-            conn.execute("PRAGMA synchronous=NORMAL;")
-            conn.execute("PRAGMA foreign_keys=ON;")
             conn.executescript(
                 """
                 CREATE TABLE IF NOT EXISTS songs (
@@ -168,9 +171,22 @@ class SongsVault:
             "updated_at": str(row["updated_at"]),
         }
 
+    def exact_song(self, title: str) -> dict[str, Any] | None:
+        key = fold_for_search(title)
+        if not key:
+            return None
+        with closing(self._connect()) as conn:
+            conn.create_function("folded", 1, fold_for_search)
+            rows = conn.execute("SELECT * FROM songs WHERE folded(title) = ? LIMIT 2", (key,)).fetchall()
+        return self._row_to_dict(rows[0]) if len(rows) == 1 else None
+
+    def count_songs(self) -> int:
+        with closing(self._connect()) as conn:
+            return conn.execute("SELECT COUNT(*) FROM songs").fetchone()[0]
+
     def list_songs(self, limit: int = 200) -> list[dict[str, Any]]:
         """Return saved songs ordered by most recently updated."""
-        with self._connect() as conn:
+        with closing(self._connect()) as conn, conn:
             rows = conn.execute(
                 """
                 SELECT id, title, artist, language, raw_lyrics, source, created_at, updated_at
@@ -184,7 +200,7 @@ class SongsVault:
 
     def get_song(self, song_id: int) -> dict[str, Any] | None:
         """Fetch a single saved song by primary key."""
-        with self._connect() as conn:
+        with closing(self._connect()) as conn, conn:
             row = conn.execute(
                 """
                 SELECT id, title, artist, language, raw_lyrics, source, created_at, updated_at
@@ -210,16 +226,20 @@ class SongsVault:
         clean_lang = (language or "en").strip() or "en"
         clean_source = (source or "manual").strip() or "manual"
 
-        target_key = (fold_for_search(clean_title), fold_for_search(clean_artist))
+        def identity(text: str) -> str:
+            return fold_for_search(text) or text.strip().casefold()
 
-        with self._connect() as conn:
+        target_key = (identity(clean_title), identity(clean_artist))
+
+        with closing(self._connect()) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE")
             existing_rows = conn.execute(
                 "SELECT id, title, artist FROM songs"
             ).fetchall()
 
             matched_id: int | None = None
             for row in existing_rows:
-                row_key = (fold_for_search(row["title"]), fold_for_search(row["artist"] or ""))
+                row_key = (identity(row["title"]), identity(row["artist"] or ""))
                 if row_key == target_key:
                     matched_id = int(row["id"])
                     break
@@ -265,7 +285,7 @@ class SongsVault:
             return []
         q_tokens = folded_q.split()
 
-        with self._connect() as conn:
+        with closing(self._connect()) as conn, conn:
             rows = conn.execute(
                 """
                 SELECT id, title, artist, language, raw_lyrics, source, created_at, updated_at

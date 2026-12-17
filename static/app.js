@@ -21,10 +21,6 @@
     badgeDeno: document.getElementById("badge-deno"),
     stripVideosDir: document.getElementById("strip-videos-dir"),
     stripAudioDir: document.getElementById("strip-audio-dir"),
-    chipSlideLines: document.getElementById("chip-slide-lines"),
-    chipAsciiFallback: document.getElementById("chip-ascii-fallback"),
-    chipVideoPreset: document.getElementById("chip-video-preset"),
-    chipLoudnorm: document.getElementById("chip-loudnorm"),
     btnThemeToggle: document.getElementById("btn-theme-toggle"),
     iconThemeSun: document.getElementById("icon-theme-sun"),
     iconThemeMoon: document.getElementById("icon-theme-moon"),
@@ -182,7 +178,12 @@
   // Tab 1 Lyrics state
   let currentLyricResults = [];
   let activeLyricSource = "manual";
-  let lastFormattedText = "";
+  let formatVersion = 0;
+  let searchVersion = 0;
+  let slideVersion = 0;
+  let dirty = false;
+  const online = document.getElementById("search-online");
+  const vaultOnly = document.getElementById("vault-only");
   let lastSearchedLyricQuery = "";
   let formatDebounceTimer = null;
 
@@ -195,7 +196,7 @@
 
   // Tab 4 Slides state
   let currentSlidesData = [];
-  let slidesInitialized = false;
+
 
   const SAMPLE_SLIDES_TEXT = [
     "LIFE IMPACT SERVICE - 20th December 2026",
@@ -217,16 +218,18 @@
     elements.toast.textContent = message;
     elements.toast.className = `toast ${variant}`;
     if (toastTimer) {
-      window.clearTimeout(toastTimer);
+      globalThis.clearTimeout(toastTimer);
     }
-    toastTimer = window.setTimeout(() => {
+    toastTimer = globalThis.setTimeout(() => {
       elements.toast.classList.add("hidden");
     }, 3400);
   }
 
   function setBadge(el, state, label, title) {
     el.className = `badge badge-${state}`;
-    el.innerHTML = `<span class="dot"></span>${label}`;
+    const dot = document.createElement("span");
+    dot.className = "dot";
+    el.replaceChildren(dot, label);
     if (title) {
       el.title = title;
     }
@@ -238,12 +241,13 @@
     const resolved = theme === "light" ? "light" : "dark";
     document.documentElement.dataset.theme = resolved;
     const isLight = resolved === "light";
+    elements.btnThemeToggle.setAttribute("aria-label", isLight ? "Dark mode" : "Light mode");
     elements.btnThemeToggle.setAttribute("aria-pressed", isLight ? "true" : "false");
-    elements.iconThemeSun.classList.toggle("hidden", !isLight);
-    elements.iconThemeMoon.classList.toggle("hidden", isLight);
+    elements.iconThemeSun.classList.toggle("hidden", isLight);
+    elements.iconThemeMoon.classList.toggle("hidden", !isLight);
     elements.themeToggleLabel.textContent = isLight ? "Dark" : "Light";
     try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, resolved);
+      globalThis.localStorage.setItem(THEME_STORAGE_KEY, resolved);
     } catch (_err) {
       // Ignore storage restrictions.
     }
@@ -252,7 +256,7 @@
   function initTheme() {
     let saved = "dark";
     try {
-      const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
+      const stored = globalThis.localStorage.getItem(THEME_STORAGE_KEY);
       if (stored === "light" || stored === "dark") {
         saved = stored;
       }
@@ -273,6 +277,7 @@
     elements.tabButtons.forEach((btn) => {
       const active = btn.dataset.tab === tabKey;
       btn.classList.toggle("active", active);
+      btn.tabIndex = active ? 0 : -1;
       btn.setAttribute("aria-selected", active ? "true" : "false");
     });
 
@@ -294,7 +299,7 @@
       const detail = health.dev_mode
         ? `Dev-Mode fallback writable: ${health.active_videos_dir}`
         : `EasyWorship folders writable: ${health.active_videos_dir}`;
-      setBadge(elements.badgeEw7Folders, "ok", "EW7 Ready", detail);
+      setBadge(elements.badgeEw7Folders, health.dev_mode ? "dev" : "ok", health.dev_mode ? "Local fallback" : "Folders ready", detail);
     } else {
       const missingParts = [];
       if (!health.ew7_videos_ok) missingParts.push("Videos");
@@ -338,27 +343,18 @@
       health.deno_ok ? "./bin/deno.exe detected" : "Place deno.exe (v2.3.0+) inside /bin"
     );
 
+    setBadge(document.getElementById("badge-ffprobe"), health.ffprobe_ok ? "ok" : "dev",
+      health.ffprobe_ok ? "FFprobe" : "FFprobe missing", "Codec detection for the fast copy path");
+    const issues = [];
+    if (health.dev_mode) issues.push("Check destinations below. At least one folder is a local fallback.");
+    if (!foldersOk) issues.push("A destination is not writable.");
+    if (!health.yt_dlp_ok || !health.deno_ok || !health.ffmpeg_ok) issues.push("Media tools missing. Check Settings.");
+    document.getElementById("media-readiness").textContent = issues.join(" ");
     elements.stripVideosDir.textContent = health.active_videos_dir || "-";
     elements.stripAudioDir.textContent = health.active_audio_dir || "-";
   }
 
   function applySettingsSummaryChips(settings) {
-    elements.chipSlideLines.textContent = `Default Slide Grouping: ${settings.default_slide_lines} lines`;
-    elements.chipAsciiFallback.textContent = `Default ASCII Fallback (\u025B\u2192e, \u0254\u2192o, \u014B\u2192n): ${
-      settings.default_ascii_fallback ? "ON" : "OFF"
-    }`;
-    const presetLabels = {
-      "720p": "720p Live Rescue (MP4)",
-      "1080p": "1080p Prep (MP4)",
-      mp3: "Audio Only (MP3)",
-    };
-    elements.chipVideoPreset.textContent = `Default Preset: ${
-      presetLabels[settings.default_video_preset] || settings.default_video_preset
-    }`;
-    elements.chipLoudnorm.textContent = `Level Audio (loudnorm): ${
-      settings.default_loudnorm ? "ON" : "OFF"
-    }`;
-
     if (!defaultsInitialized) {
       elements.mediaPreset.value = settings.default_video_preset || "720p";
       elements.mediaLoudnorm.checked = Boolean(settings.default_loudnorm);
@@ -433,7 +429,9 @@
   async function openSettingsModal() {
     setFormFeedback("", "");
     setYtDlpUpdateFeedback("", "");
-    elements.settingsModal.classList.remove("hidden");
+    elements.inputSlideLines.disabled = true;
+    elements.settingsForm.inert = true;
+    elements.settingsModal.showModal();
     try {
       await loadSettings();
       if (latestHealth && elements.settingsYtDlpVersion) {
@@ -441,14 +439,20 @@
           ? latestHealth.yt_dlp_version || "Detected"
           : "Missing";
       }
+      elements.inputSlideLines.disabled = false;
+      elements.settingsForm.inert = false;
+      elements.btnSaveSettings.disabled = false;
       elements.inputEw7Videos.focus();
     } catch (_err) {
-      setFormFeedback("Could not load settings from /api/settings.", "error");
+      elements.inputSlideLines.disabled = false;
+      elements.settingsForm.inert = false;
+      elements.btnSaveSettings.disabled = true;
+      setFormFeedback("Could not load settings. Reopen Settings to retry.", "error");
     }
   }
 
   function closeSettingsModal() {
-    elements.settingsModal.classList.add("hidden");
+    elements.settingsModal.close();
     setFormFeedback("", "");
     setYtDlpUpdateFeedback("", "");
   }
@@ -566,10 +570,10 @@
 
   async function refreshVaultCount() {
     try {
-      const resp = await fetch("/api/lyrics/vault", { cache: "no-store" });
+      const resp = await fetch("/api/lyrics/vault/count", { cache: "no-store" });
       if (!resp.ok) return;
       const songs = await resp.json();
-      elements.btnLyricsVault.textContent = `Browse Vault (${songs.length})`;
+      elements.btnLyricsVault.textContent = `Browse vault (${songs.count})`;
     } catch (_err) {
       // Non-fatal on startup.
     }
@@ -645,6 +649,8 @@
   }
 
   function loadLyricIntoEditor(item) {
+    if (dirty && !globalThis.confirm("Replace the unsaved song in the editor?")) return;
+    dirty = false;
     elements.lyricsTitle.value = item.title || "";
     elements.lyricsArtist.value = item.artist || "";
     elements.lyricsLanguage.value = ["en", "tw", "ga", "ee", "other"].includes(item.language)
@@ -664,7 +670,7 @@
       const empty = document.createElement("div");
       empty.className = "slides-empty";
       empty.textContent =
-        "Type or paste lyrics on the left to preview live EasyWorship blank-line slides.";
+        "Your slides will appear here as you type.";
       elements.lyricsPreviewSlides.appendChild(empty);
       return;
     }
@@ -688,9 +694,11 @@
   }
 
   async function formatLyricsLive() {
+    clearTimeout(formatDebounceTimer);
+    const version = ++formatVersion;
     const raw = elements.lyricsRaw.value;
     if (!raw.trim()) {
-      lastFormattedText = "";
+
       renderSlideCards([]);
       return { formatted_text: "", slides: [], slide_count: 0 };
     }
@@ -713,7 +721,7 @@
         return null;
       }
       const data = await resp.json();
-      lastFormattedText = data.formatted_text || "";
+      if (version !== formatVersion) return null;
       renderSlideCards(data.slides || []);
       return data;
     } catch (_err) {
@@ -722,66 +730,58 @@
   }
 
   function scheduleLiveFormat() {
+    formatVersion++;
     if (formatDebounceTimer) {
-      window.clearTimeout(formatDebounceTimer);
+      globalThis.clearTimeout(formatDebounceTimer);
     }
-    formatDebounceTimer = window.setTimeout(() => {
+    formatDebounceTimer = globalThis.setTimeout(() => {
       formatLyricsLive();
     }, 120);
   }
 
   async function handleLyricsSearch(event) {
     event.preventDefault();
+    const query = elements.lyricsQueryInput.value.trim();
+    const useWeb = event.currentTarget === online;
+    if (!query) {
+      elements.lyricsQueryInput.focus();
+      setLyricsBanner(elements.lyricsError, "Enter a title, artist or chorus.", "error");
+      return;
+    }
+    const version = ++searchVersion;
+    lastSearchedLyricQuery = query;
     setLyricsBanner(elements.lyricsWarning, "", "");
     setLyricsBanner(elements.lyricsError, "", "");
     elements.lyricsEmptyBridge.classList.add("hidden");
-
-    const query = elements.lyricsQueryInput.value.trim();
-    if (!query) {
-      setLyricsBanner(elements.lyricsError, "Enter a song title, artist, or chorus line to search.", "error");
-      return;
-    }
-
-    lastSearchedLyricQuery = query;
-    elements.btnLyricsSearch.disabled = true;
-    elements.btnLyricsSearch.textContent = "Searching...";
-
+    const button = useWeb ? online : elements.btnLyricsSearch;
+    const label = button.textContent;
+    button.disabled = true;
+    button.textContent = "Searching…";
     try {
-      const resp = await fetch(`/api/lyrics/search?q=${encodeURIComponent(query)}`, {
-        cache: "no-store",
-      });
+      const target = useWeb ? "search" : "vault";
+      const resp = await fetch(`/api/lyrics/${target}?q=${encodeURIComponent(query)}`);
       const body = await resp.json();
-      if (!resp.ok) {
-        setLyricsBanner(elements.lyricsError, body.detail || "Lyrics search failed.", "error");
-        renderLyricResults([], "Search Results");
-        return;
-      }
-
-      if (body.warning) {
-        setLyricsBanner(elements.lyricsWarning, body.warning, "warning");
-      }
-
-      if (!body.results || !body.results.length) {
-        renderLyricResults([], "Search Results");
-        elements.lyricsEmptyQuery.textContent = `"${query}"`;
+      if (version !== searchVersion) return;
+      if (!resp.ok) throw new Error("Search failed");
+      if (body.warning) setLyricsBanner(elements.lyricsWarning, body.warning, "warning");
+      const results = useWeb ? body.results : body.map(item => ({...item, source:"vault"}));
+      renderLyricResults(results, useWeb ? "Search results" : "Vault matches");
+      if (!results.length) {
+        elements.lyricsEmptyQuery.textContent = query;
         elements.lyricsEmptyBridge.classList.remove("hidden");
-        return;
+      } else if (results.length === 1 && !dirty && !elements.lyricsRaw.value.trim()) {
+        loadLyricIntoEditor(results[0]);
       }
-
-      renderLyricResults(body.results, `Results for "${query}"`);
-      // Auto-load the top result if editor is currently empty for rapid Sunday rescue
-      if (!elements.lyricsRaw.value.trim()) {
-        loadLyricIntoEditor(body.results[0]);
-      }
-    } catch (_err) {
-      setLyricsBanner(elements.lyricsError, "Could not reach local lyrics service.", "error");
+    } catch {
+      if (version === searchVersion) setLyricsBanner(elements.lyricsError, "Search unavailable. Check the booth server.", "error");
     } finally {
-      elements.btnLyricsSearch.disabled = false;
-      elements.btnLyricsSearch.textContent = "Search Lyrics";
+      button.disabled = false;
+      button.textContent = label;
     }
   }
 
   async function handleBrowseVault() {
+    const version = ++searchVersion;
     setLyricsBanner(elements.lyricsWarning, "", "");
     setLyricsBanner(elements.lyricsError, "", "");
     elements.lyricsEmptyBridge.classList.add("hidden");
@@ -793,7 +793,7 @@
         return;
       }
       const songs = await resp.json();
-      elements.btnLyricsVault.textContent = `Browse Vault (${songs.length})`;
+      elements.btnLyricsVault.textContent = `Browse vault (${songs.count})`;
       if (!songs.length) {
         renderLyricResults([], "Offline Vault");
         setLyricsBanner(
@@ -803,8 +803,9 @@
         );
         return;
       }
+      if (version !== searchVersion) return;
       const tagged = songs.map((s) => ({ ...s, source: "vault" }));
-      renderLyricResults(tagged, "Offline Vault Songs");
+      renderLyricResults(tagged, "Recently saved · up to 200 songs");
     } catch (_err) {
       setLyricsBanner(elements.lyricsError, "Could not reach /api/lyrics/vault.", "error");
     }
@@ -850,7 +851,11 @@
         }
         return null;
       }
-      activeLyricSource = "vault";
+      if (rawLyrics === elements.lyricsRaw.value.trim() && title === elements.lyricsTitle.value.trim()
+          && payload.artist === elements.lyricsArtist.value.trim() && payload.language === elements.lyricsLanguage.value) {
+        activeLyricSource = "vault";
+        dirty = false;
+      }
       await refreshVaultCount();
       if (!silent) {
         setLyricsBanner(elements.lyricsActionFeedback, `Saved "${body.title}" to offline vault.`, "success");
@@ -904,7 +909,12 @@
     }
 
     const formatted = await formatLyricsLive();
-    const textToCopy = (formatted && formatted.formatted_text) || lastFormattedText;
+    if (!formatted) {
+      setLyricsBanner(elements.lyricsActionFeedback, "Lyrics changed or formatting failed. Check the preview and retry.", "error");
+      return;
+    }
+    const version = formatVersion;
+    const textToCopy = formatted.formatted_text;
     if (!textToCopy) {
       setLyricsBanner(elements.lyricsActionFeedback, "Nothing to copy after formatting.", "error");
       return;
@@ -920,7 +930,11 @@
       return;
     }
 
-    await saveCurrentSongToVault({ silent: true });
+    const saved = version === formatVersion && await saveCurrentSongToVault({ silent: true });
+    if (!saved) {
+      setLyricsBanner(elements.lyricsActionFeedback, "Copied to clipboard. Vault save incomplete. Check the song and save again.", "warning");
+      return;
+    }
     setLyricsBanner(
       elements.lyricsActionFeedback,
       "Copied! Paste into EasyWorship with Ctrl+V (auto-saved to offline vault).",
@@ -971,7 +985,11 @@
         setLyricsBanner(elements.lyricsActionFeedback, body.detail || "Export failed.", "error");
         return;
       }
-      activeLyricSource = "vault";
+      if (rawLyrics === elements.lyricsRaw.value.trim() && title === elements.lyricsTitle.value.trim()
+          && payload.artist === elements.lyricsArtist.value.trim() && payload.language === elements.lyricsLanguage.value) {
+        activeLyricSource = "vault";
+        dirty = false;
+      }
       await refreshVaultCount();
       setLyricsBanner(
         elements.lyricsActionFeedback,
@@ -987,12 +1005,17 @@
   }
 
   function clearLyricsEditor() {
+    if (dirty && !globalThis.confirm("Discard unsaved lyrics and start a new song?")) return;
+    dirty = false;
+    searchVersion++;
+    renderLyricResults([]);
+    elements.lyricsEmptyBridge.classList.add("hidden");
     elements.lyricsTitle.value = "";
     elements.lyricsArtist.value = "";
     elements.lyricsLanguage.value = "en";
     elements.lyricsRaw.value = "";
     activeLyricSource = "manual";
-    lastFormattedText = "";
+    formatVersion++;
     renderSlideCards([]);
     setLyricsBanner(elements.lyricsActionFeedback, "", "");
     elements.lyricsTitle.focus();
@@ -1014,13 +1037,13 @@
   }
 
   function sanitizePreviewName(title) {
-    const cleaned = (title || "")
-      .replace(/[\\/:*?"<>|\x00-\x1f\x7f]+/g, "")
+    const cleaned = Array.from(title || "").filter(ch => ch.charCodeAt(0) >= 32 && ch.charCodeAt(0) !== 127).join("")
+      .replace(/[\\/:*?"<>|]+/g, "")
       .replace(/\s+/g, " ")
       .replace(/^[ .]+|[ .]+$/g, "")
       .slice(0, 120)
       .replace(/[ .]+$/g, "");
-    return cleaned || "media_download";
+    return cleaned.replace(/^(con|prn|aux|nul|clock\$|conin\$|conout\$|(?:com|lpt)[1-9¹²³]) *(?=\.|$)/i, "$1_media") || "media_download";
   }
 
   function setMediaError(message) {
@@ -1059,19 +1082,6 @@
     elements.selectedMediaDuration.textContent = item.duration_text || "--:--";
     updateSelectedFilenamePreview();
 
-    if (item.thumbnail) {
-      elements.selectedMediaThumb.src = item.thumbnail;
-      elements.selectedMediaThumb.classList.remove("hidden");
-      elements.selectedMediaThumbFallback.classList.add("hidden");
-      elements.selectedMediaThumb.onerror = () => {
-        elements.selectedMediaThumb.classList.add("hidden");
-        elements.selectedMediaThumbFallback.classList.remove("hidden");
-      };
-    } else {
-      elements.selectedMediaThumb.classList.add("hidden");
-      elements.selectedMediaThumbFallback.classList.remove("hidden");
-    }
-
     elements.mediaSelectedCard.classList.remove("hidden");
     renderSearchResults(currentResults);
   }
@@ -1109,20 +1119,6 @@
       fallback.className = "thumb-fallback";
       fallback.textContent = "VIDEO";
       thumbWrap.appendChild(fallback);
-
-      if (item.thumbnail) {
-        const img = document.createElement("img");
-        img.className = "media-thumb";
-        img.alt = item.title;
-        img.loading = "lazy";
-        img.src = item.thumbnail;
-        fallback.classList.add("hidden");
-        img.onerror = () => {
-          img.classList.add("hidden");
-          fallback.classList.remove("hidden");
-        };
-        thumbWrap.appendChild(img);
-      }
 
       const dur = document.createElement("span");
       dur.className = "duration-tag";
@@ -1184,7 +1180,10 @@
       return;
     }
 
+    clearSelectedMedia();
+    renderSearchResults([]);
     const urlMode = isUrlInput(raw);
+    elements.mediaQueryInput.readOnly = true;
     elements.btnMediaLookup.disabled = true;
     elements.btnMediaLookup.textContent = urlMode ? "Inspecting..." : "Searching...";
 
@@ -1221,6 +1220,7 @@
     } catch (_err) {
       setMediaError("Could not reach local media service.");
     } finally {
+      elements.mediaQueryInput.readOnly = false;
       elements.btnMediaLookup.disabled = false;
       updateMediaInputMode();
     }
@@ -1240,7 +1240,7 @@
 
   function updateProgressUi(evt, preset) {
     const pct = Math.max(0, Math.min(100, Number(evt.percent || 0)));
-    elements.mediaProgressStatus.textContent = evt.status || "Working...";
+    elements.mediaProgressStatus.textContent = evt.filename ? "File saved" : evt.status || "Working...";
     elements.mediaProgressPercent.textContent = `${Math.round(pct)}%`;
     elements.mediaProgressSpeed.textContent = evt.speed || "";
     elements.mediaProgressFill.style.width = `${pct}%`;
@@ -1263,7 +1263,7 @@
       elements.mediaProgressResult.textContent = `Saved "${evt.filename}" to ${targetDir}`;
       elements.mediaProgressResult.className = "progress-result ok";
       elements.btnMediaDrop.disabled = false;
-      showToast(`Ready in EasyWorship: ${evt.filename}`, "ok");
+      showToast(`File saved: ${evt.filename}`, "ok");
     } else if (isError) {
       elements.mediaProgressResult.textContent = evt.error || "Download failed.";
       elements.mediaProgressResult.className = "progress-result err";
@@ -1273,6 +1273,7 @@
   }
 
   async function startMediaDownload(targetItem) {
+    if (elements.btnMediaDrop.disabled) return;
     const item = targetItem || selectedMedia;
     if (!item || !item.url) {
       setMediaError("Select a video or inspect a URL first.");
@@ -1331,6 +1332,7 @@
       };
 
       source.onerror = () => {
+        if (source !== activeEventSource || source.readyState === EventSource.CONNECTING) return;
         if (activeEventSource) {
           closeActiveStream();
           if (
@@ -1338,7 +1340,7 @@
             !elements.mediaProgressCard.classList.contains("is-error")
           ) {
             updateProgressUi(
-              { status: "Error", percent: 0, error: "Lost connection to live progress stream." },
+              { status: "Error", percent: 0, error: "Progress disconnected. Check the folder before retrying." },
               preset
             );
           }
@@ -1391,6 +1393,10 @@
   }
 
   function renderSetlistChecklist() {
+    for (const control of [elements.btnSetlistClear, elements.btnSetlistParse, elements.btnSetlistSelectAll,
+      elements.btnSetlistDeselectAll, elements.btnSetlistAddRow, vaultOnly, elements.setlistRaw]) {
+      control.disabled = setlistRunning;
+    }
     elements.setlistChecklistRows.innerHTML = "";
 
     if (!setlistItems.length) {
@@ -1456,6 +1462,7 @@
         item.kind === "song" ? "Song title or chorus line..." : "Optional title override...";
       titleInput.addEventListener("input", () => {
         item.title = titleInput.value;
+        item.in_vault = false;
       });
 
       const removeBtn = document.createElement("button");
@@ -1540,7 +1547,7 @@
       if (item.kind === "song") {
         const vaultTag = document.createElement("span");
         vaultTag.className = `source-tag ${item.in_vault ? "source-vault" : "source-lrclib"}`;
-        vaultTag.textContent = item.in_vault ? "In Local Vault" : "Will Fetch Online";
+        vaultTag.textContent = item.in_vault ? "In vault" : vaultOnly.checked ? "Check vault" : "Online lookup";
         badgesWrap.appendChild(vaultTag);
       } else {
         const folderTag = document.createElement("span");
@@ -1611,6 +1618,16 @@
       footer.appendChild(badgesWrap);
       footer.appendChild(actionsWrap);
       row.appendChild(footer);
+      for (const field of row.querySelectorAll("input,select,button")) {
+        if (!field.hasAttribute("aria-label")) field.setAttribute("aria-label",
+          (field.placeholder || field.title || (field === modeSelect ? "Format" : field.textContent) || "Level audio") + " · " + (index+1));
+      }
+      row.addEventListener("input", event => {
+        if (event.target === checkbox) return;
+        delete setlistResultMap[item.id];
+        footer.hidden = true;
+        row.classList.remove("status-done", "status-error", "status-needs_review");
+      });
       elements.setlistChecklistRows.appendChild(row);
     });
 
@@ -1653,7 +1670,7 @@
       setSetlistError("Could not reach /api/setlist/parse.");
     } finally {
       elements.btnSetlistParse.disabled = false;
-      elements.btnSetlistParse.textContent = "Parse Setlist";
+      elements.btnSetlistParse.textContent = "Review setlist";
     }
   }
 
@@ -1722,6 +1739,11 @@
       return;
     }
 
+    if (vaultOnly.checked && confirmed.some(item => item.kind === "media")) {
+      setSetlistError("Uncheck media links or turn off Vault only to download them.");
+      elements.setlistError.scrollIntoView({block:"nearest"});
+      return;
+    }
     closeSetlistStream();
     setlistRunning = true;
     setlistResultMap = {};
@@ -1731,7 +1753,7 @@
       const resp = await fetch("/api/setlist/run", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items: setlistItems }),
+        body: JSON.stringify({ items: setlistItems, vault_only: vaultOnly.checked }),
       });
       const body = await resp.json();
       if (!resp.ok) {
@@ -1759,7 +1781,9 @@
       };
 
       source.onerror = () => {
+        if (source !== activeSetlistSource || source.readyState === EventSource.CONNECTING) return;
         if (activeSetlistSource) {
+          setSetlistError("Progress disconnected. Check outputs before running again.");
           closeSetlistStream();
           setlistRunning = false;
           elements.setlistBatchStatus.textContent = "Disconnected from batch progress stream.";
@@ -1822,7 +1846,7 @@
       if (tplResp.ok) {
         renderTemplatesSelect(await tplResp.json());
       }
-      slidesInitialized = true;
+
     } catch (_err) {
       // Non-fatal if loaded lazily later.
     }
@@ -1854,7 +1878,16 @@
     }
   }
 
+  function invalidateSlides() {
+    slideVersion++;
+    currentSlidesData = [];
+    elements.btnSlidesGenerate.disabled = true;
+    elements.slidesPreviewCard.classList.add("hidden");
+    elements.slidesOutputBox.classList.add("hidden");
+  }
+
   function renderSlidePreview(preview) {
+    elements.btnSlidesGenerate.disabled = !preview.template_ok || !preview.slides.length;
     currentSlidesData = (preview.slides || []).map((s) => ({
       ...s,
       details: Array.isArray(s.details) ? [...s.details] : [],
@@ -1999,6 +2032,8 @@
         refInput.value = slide.ref || "";
         refInput.addEventListener("input", () => {
           slide.ref = refInput.value;
+          slide.verse = "";
+          verseArea.value = "";
         });
         refField.appendChild(refInput);
 
@@ -2063,6 +2098,8 @@
       payload.raw_text = raw;
     }
 
+    const version = ++slideVersion;
+    elements.btnSlidesGenerate.disabled = true;
     elements.btnSlidesPreview.disabled = true;
     try {
       const resp = await fetch("/api/slides/preview", {
@@ -2075,6 +2112,7 @@
         setSlidesBanner(elements.slidesFeedback, body.detail || "Preview failed.", "error");
         return;
       }
+      if (version !== slideVersion) return;
       renderSlidePreview(body);
     } catch (_err) {
       setSlidesBanner(elements.slidesFeedback, "Could not reach /api/slides/preview.", "error");
@@ -2087,6 +2125,7 @@
     setSlidesBanner(elements.slidesFeedback, "", "");
     elements.slidesOutputBox.classList.add("hidden");
 
+    const version = slideVersion;
     const deckName = elements.slidesDeckName.value.trim() || "IPHC_Sunday_Service";
     const payload = {
       deck_name: deckName,
@@ -2122,16 +2161,20 @@
         return;
       }
 
+      if (version !== slideVersion) {
+        showToast("Previous preview exported. Check the output folder.");
+        return;
+      }
       elements.slidesOutputBox.innerHTML = "";
       const title = document.createElement("strong");
       title.textContent = `Generated ${body.files.length} PowerPoint deck${
         body.files.length === 1 ? "" : "s"
-      } cleanly:`;
+      }`;
       elements.slidesOutputBox.appendChild(title);
 
       body.files.forEach((f) => {
         const line = document.createElement("div");
-        line.innerHTML = `<code>${f.filename}</code> (${f.slide_count} slides) &mdash; <code>${f.path}</code>`;
+        line.textContent = `${f.slide_count} slides · ${f.path}`;
         elements.slidesOutputBox.appendChild(line);
       });
       elements.slidesOutputBox.classList.remove("hidden");
@@ -2139,8 +2182,8 @@
     } catch (_err) {
       setSlidesBanner(elements.slidesFeedback, "Could not reach /api/slides/generate.", "error");
     } finally {
-      elements.btnSlidesGenerate.disabled = false;
-      elements.btnSlidesGenerate.textContent = "Generate .pptx Deck";
+      if (version === slideVersion) elements.btnSlidesGenerate.disabled = false;
+      elements.btnSlidesGenerate.textContent = "Build PowerPoint";
     }
   }
 
@@ -2152,6 +2195,7 @@
     const formData = new FormData();
     formData.append("file", file);
 
+    const version = ++slideVersion;
     elements.btnSlidesUploadPdf.disabled = true;
     elements.btnSlidesUploadPdf.textContent = "Parsing PDF...";
     try {
@@ -2164,6 +2208,7 @@
         setSlidesBanner(elements.slidesFeedback, body.detail || "Could not parse PDF.", "error");
         return;
       }
+      if (version !== slideVersion) return;
       const stem = file.name.replace(/\.pdf$/i, "");
       if (stem) {
         elements.slidesDeckName.value = stem;
@@ -2199,7 +2244,8 @@
         setSlidesBanner(elements.slidesFeedback, body.detail || "Invalid .pptx template.", "error");
         return;
       }
-      await loadSlidesWorkspaceData();
+      renderTemplatesSelect(await (await fetch("/api/slides/templates")).json());
+      invalidateSlides();
       elements.slidesTemplateSelect.value = body.path;
       showToast(`Uploaded template: ${body.name}`, "ok");
     } catch (_err) {
@@ -2246,6 +2292,7 @@
         setSlidesBanner(elements.slideConfigFeedback, msg, "error");
         return;
       }
+      invalidateSlides();
       populateSlideConfigForm(body);
       setSlidesBanner(elements.slideConfigFeedback, "Saved to /data/slide_config.json.", "success");
       showToast("Slide config saved.", "ok");
@@ -2278,6 +2325,7 @@
         `Saved ${body.rules.length} rule${body.rules.length === 1 ? "" : "s"} to /data/corrections.txt.`,
         "success"
       );
+      invalidateSlides();
       showToast("Corrections saved.", "ok");
     } catch (_err) {
       setSlidesBanner(elements.slidesCorrectionsFeedback, "Error saving corrections.", "error");
@@ -2287,6 +2335,7 @@
   }
 
   function clearSlidesWorkspace() {
+    invalidateSlides();
     elements.slidesRawText.value = "";
     currentSlidesData = [];
     elements.slidesPreviewCard.classList.add("hidden");
@@ -2315,6 +2364,14 @@
     elements.btnUpdateYtDlp.addEventListener("click", handleUpdateYtDlp);
 
     // Tab 3 Setlist events
+    elements.setlistRaw.addEventListener("input", () => {
+      if (setlistItems.length) {
+        setlistItems = [];
+        setlistResultMap = {};
+        renderSetlistChecklist();
+        setSetlistError("Message changed. Review the setlist again.");
+      }
+    });
     elements.btnSetlistParse.addEventListener("click", handleParseSetlist);
     elements.btnSetlistClear.addEventListener("click", handleClearSetlist);
     elements.btnSetlistSelectAll.addEventListener("click", () => {
@@ -2358,13 +2415,51 @@
       }
     });
 
-    document.addEventListener("keydown", (event) => {
-      if (event.key === "Escape" && !elements.settingsModal.classList.contains("hidden")) {
-        closeSettingsModal();
+    document.getElementById("btn-help").addEventListener("click", () => document.getElementById("booth-help").showModal());
+    elements.lyricsQueryInput.addEventListener("input", () => { searchVersion++; });
+    online.addEventListener("click", handleLyricsSearch);
+    vaultOnly.addEventListener("change", renderSetlistChecklist);
+    elements.slidesRawText.addEventListener("input", invalidateSlides);
+    elements.slidesTemplateSelect.addEventListener("change", invalidateSlides);
+    elements.slidesPreviewGrid.addEventListener("input", () => {
+      slideVersion++;
+      elements.btnSlidesGenerate.disabled = true;
+      elements.slidesOutputBox.classList.add("hidden");
+      setSlidesBanner(elements.slidesFeedback, "Re-check edits before building the deck.", "warning");
+    });
+    for (const input of [elements.lyricsRaw, elements.lyricsTitle, elements.lyricsArtist, elements.lyricsLanguage]) {
+      input.addEventListener("input", () => { dirty = true; });
+    }
+    document.getElementById("letters").addEventListener("click", event => {
+      if (!event.target.matches("button")) return;
+      const field = elements.lyricsRaw;
+      field.setRangeText(event.target.textContent, field.selectionStart, field.selectionEnd, "end");
+      field.focus();
+      field.dispatchEvent(new Event("input"));
+    });
+    switchTab("lyrics");
+    document.addEventListener("keydown", event => {
+      if (event.isComposing || document.querySelector("dialog[open]")) return;
+      const tabs = elements.tabButtons;
+      const index = tabs.indexOf(event.target);
+      if (index >= 0 && ["ArrowLeft","ArrowRight","Home","End"].includes(event.key)) {
+        event.preventDefault();
+        const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 :
+          (index + (event.key === "ArrowLeft" ? -1 : 1) + tabs.length) % tabs.length;
+        switchTab(tabs[next].dataset.tab);
+        tabs[next].focus();
+      }
+      if (event.key === "/" && !event.target.matches("input,textarea,select")) {
+        event.preventDefault();
+        switchTab("lyrics");
+        elements.lyricsQueryInput.select();
+      }
+      if (event.ctrlKey && event.key === "Enter" && !elements.tabPanels.lyrics.hidden && !event.repeat) {
+        event.preventDefault();
+        elements.btnLyricsCopy.click();
       }
     });
 
-    // Tab 1 Lyrics events
     elements.lyricsSearchForm.addEventListener("submit", handleLyricsSearch);
     elements.btnLyricsVault.addEventListener("click", handleBrowseVault);
     elements.btnLyricVideoBridge.addEventListener("click", triggerLyricVideoEmergencyBridge);
@@ -2380,7 +2475,11 @@
     elements.btnLyricsSave.addEventListener("click", () => saveCurrentSongToVault({ silent: false }));
 
     // Tab 2 Media events
-    elements.mediaQueryInput.addEventListener("input", updateMediaInputMode);
+    elements.mediaQueryInput.addEventListener("input", () => {
+      updateMediaInputMode();
+      clearSelectedMedia();
+      renderSearchResults([]);
+    });
     elements.mediaPreset.addEventListener("change", updateSelectedFilenamePreview);
     elements.mediaSearchForm.addEventListener("submit", handleMediaLookup);
     elements.btnMediaDrop.addEventListener("click", () => startMediaDownload(selectedMedia));
@@ -2391,14 +2490,13 @@
     initTheme();
     bindEvents();
     updateMediaInputMode();
-    await refreshHealth();
+    void refreshHealth();
     try {
       await loadSettings();
     } catch (_err) {
       // Retain safe default chips if initial settings fetch fails transiently.
     }
-    await refreshVaultCount();
-    await loadSlidesWorkspaceData();
+    await Promise.all([refreshVaultCount(), loadSlidesWorkspaceData()]);
   }
 
   document.addEventListener("DOMContentLoaded", init);

@@ -21,31 +21,32 @@
           </svg>
         </div>
         <div class="brand-text">
-          <h1>EW7 Media Sidekick</h1>
-          <span class="brand-subtitle">Offline Projection Booth Utility</span>
+          <h1>Sidekick</h1>
+          <span class="brand-subtitle">EasyWorship 7</span>
         </div>
       </div>
 
+    <nav class="tab-nav" role="tablist" aria-label="Sidekick Modules">
+      <button type="button" class="tab-btn active" role="tab" id="tab-btn-lyrics" aria-selected="true" aria-controls="panel-lyrics" data-tab="lyrics">
+        <svg viewBox="0 0 24 24" aria-hidden="true" width="19" height="19" stroke-width="1.8" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17V5l11-2v12M9 8l11-2M9 17a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0M20 15a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0"/></svg><span class="wide">Lyrics Rescue</span><span class="compact">Lyrics</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" id="tab-btn-media" aria-selected="false" aria-controls="panel-media" data-tab="media">
+        <svg viewBox="0 0 24 24" aria-hidden="true" width="19" height="19" stroke-width="1.8" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18v14H3zM10 9l5 3-5 3z"/></svg><span class="wide">Video &amp; Audio Drop</span><span class="compact">Media</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" id="tab-btn-setlist" aria-selected="false" aria-controls="panel-setlist" data-tab="setlist">
+        <svg viewBox="0 0 24 24" aria-hidden="true" width="19" height="19" stroke-width="1.8" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M10 6h11M10 12h11M10 18h11M3 5l1.5 1.5L7 4M3 11l1.5 1.5L7 10M3 17l1.5 1.5L7 16"/></svg><span class="wide">Setlist Prep</span><span class="compact">Setlist</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" id="tab-btn-slides" aria-selected="false" aria-controls="panel-slides" data-tab="slides">
+        <svg viewBox="0 0 24 24" aria-hidden="true" width="19" height="19" stroke-width="1.8" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h20M4 4v12h16V4M12 16v5M8 21h8M8 8h8M8 12h5"/></svg><span class="wide">IPHC Slides</span><span class="compact">Slides</span>
+      </button>
+    </nav>
+
       <div class="header-controls">
-        <div class="health-bar" id="health-bar" aria-live="polite">
           <span class="badge badge-dev hidden" id="badge-dev-mode" title="Configured EW7 folders not found; safely routing to ./data/dev_ew7/">
             <span class="dot"></span>DEV MODE
           </span>
-          <span class="badge badge-pending" id="badge-ew7-folders" title="Checking EasyWorship output folders...">
-            <span class="dot"></span>Checking Folders
-          </span>
-          <span class="badge badge-pending" id="badge-yt-dlp" title="Portable ./bin/yt-dlp.exe">
-            <span class="dot"></span>yt-dlp
-          </span>
-          <span class="badge badge-pending" id="badge-ffmpeg" title="Portable ./bin/ffmpeg.exe">
-            <span class="dot"></span>FFmpeg
-          </span>
-          <span class="badge badge-pending" id="badge-deno" title="Portable ./bin/deno.exe">
-            <span class="dot"></span>Deno
-          </span>
-        </div>
-
         <div class="header-actions">
+          <button type="button" id="btn-help" class="btn btn-ghost" aria-label="Booth help"><svg viewBox="0 0 24 24" aria-hidden="true" width="19" height="19" stroke-width="1.8" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 5 2.3c-1.2.8-2 1-2 2.7M12 17h.01"/></svg><span class="wide">Help</span></button>
           <button type="button" class="btn btn-ghost" id="btn-theme-toggle" aria-pressed="false" title="Switch between Dark and Light theme">
             <svg class="icon-sun hidden" id="icon-theme-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="12" cy="12" r="5"></circle>
@@ -63,66 +64,22 @@
             </svg>
             <span id="theme-toggle-label">Light</span>
           </button>
-          <button type="button" class="btn btn-ghost btn-icon" id="btn-refresh-health" title="Refresh system health" aria-label="Refresh system health">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="23 4 23 10 17 10"></polyline>
-              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
-            </svg>
-          </button>
-          <button type="button" class="btn btn-secondary" id="btn-open-settings">
+          <button type="button" class="btn btn-secondary" id="btn-open-settings" aria-label="Settings">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="12" cy="12" r="3"></circle>
               <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
             </svg>
-            Settings
+            <span class="wide">Settings</span>
           </button>
         </div>
       </div>
     </header>
 
-    <!-- Primary 3-Tab Navigation -->
-    <nav class="tab-nav" role="tablist" aria-label="Sidekick Modules">
-      <button type="button" class="tab-btn active" role="tab" id="tab-btn-lyrics" aria-selected="true" aria-controls="panel-lyrics" data-tab="lyrics">
-        <span class="tab-index">1</span>
-        Lyrics Rescue
-      </button>
-      <button type="button" class="tab-btn" role="tab" id="tab-btn-media" aria-selected="false" aria-controls="panel-media" data-tab="media">
-        <span class="tab-index">2</span>
-        Video &amp; Audio Drop
-      </button>
-      <button type="button" class="tab-btn" role="tab" id="tab-btn-setlist" aria-selected="false" aria-controls="panel-setlist" data-tab="setlist">
-        <span class="tab-index">3</span>
-        Setlist Prep
-      </button>
-      <button type="button" class="tab-btn" role="tab" id="tab-btn-slides" aria-selected="false" aria-controls="panel-slides" data-tab="slides">
-        <span class="tab-index">4</span>
-        IPHC Slides
-      </button>
-    </nav>
-
-    <!-- Active Output Strip -->
-    <section class="routing-strip" aria-label="Active EasyWorship output folders">
-      <div class="routing-item">
-        <span class="routing-label">Active Videos Folder:</span>
-        <code class="routing-path" id="strip-videos-dir">Loading...</code>
-      </div>
-      <div class="routing-item">
-        <span class="routing-label">Active Audio Folder:</span>
-        <code class="routing-path" id="strip-audio-dir">Loading...</code>
-      </div>
-    </section>
-
     <!-- Tab Panels -->
     <main class="workspace">
       <!-- Tab 1: Lyrics Rescue -->
       <section class="tab-panel active" id="panel-lyrics" role="tabpanel" aria-labelledby="tab-btn-lyrics">
-        <div class="panel-header">
-          <div>
-            <h2>Smart Lyrics Rescue &amp; Offline Vault</h2>
-            <p class="panel-desc">Searches local SQLite vault first (offline-ready), then LRCLIB &amp; web fallback. Paste or edit any chorus and copy exact <code>\n\n</code> EasyWorship slides.</p>
-          </div>
-          <span class="slice-pill slice-pill-ready">Active Module</span>
-        </div>
+        <div class="panel-header"><div><h2>Lyrics Rescue</h2><p class="panel-desc">Find a saved song or paste lyrics to prepare slides.</p></div><span class="context-label">Offline vault</span></div>
 
         <!-- Search & Vault Bar -->
         <div class="shell-card">
@@ -131,12 +88,13 @@
               <input
                 type="text"
                 class="input"
-                id="lyrics-query-input"
-                placeholder="Search song title, artist, or chorus line (English, Twi, Ga, Ewe)..."
+                id="lyrics-query-input" aria-label="Search lyrics" maxlength="240"
+                placeholder="Title, artist or chorus…"
                 autocomplete="off"
                 required
               />
-              <button type="submit" class="btn btn-primary" id="btn-lyrics-search">Search Lyrics</button>
+              <button type="submit" class="btn btn-primary" id="btn-lyrics-search">Search vault</button>
+              <button type="button" class="btn btn-ghost" id="search-online">Search online</button>
               <button type="button" class="btn btn-secondary" id="btn-lyrics-vault">Browse Vault (0)</button>
             </div>
           </form>
@@ -170,29 +128,29 @@
           <div class="lyrics-hygiene-bar" aria-label="Projection Hygiene Controls">
             <label class="hygiene-toggle">
               <input type="checkbox" id="lyrics-strip-headers" checked />
-              <span>Strip <code>[Headers]</code></span>
+              <span>Hide section labels</span>
             </label>
 
             <div class="hygiene-radio-group" role="radiogroup" aria-label="Slide Grouping">
-              <span class="hygiene-label">Slide Grouping:</span>
+              <span class="hygiene-label">Lines per slide</span>
               <label class="radio-pill">
                 <input type="radio" name="lyrics_slide_lines" id="lyrics-slide-lines-2" value="2" checked />
-                <span>2 lines</span>
+                <span>2</span>
               </label>
               <label class="radio-pill">
                 <input type="radio" name="lyrics_slide_lines" id="lyrics-slide-lines-4" value="4" />
-                <span>4 lines</span>
+                <span>4</span>
               </label>
             </div>
 
             <label class="hygiene-toggle">
               <input type="checkbox" id="lyrics-clean-caps" checked />
-              <span>Clean Caps &amp; Punctuation</span>
+              <span>Clean capitals &amp; punctuation</span>
             </label>
 
             <label class="hygiene-toggle">
               <input type="checkbox" id="lyrics-ascii-fallback" />
-              <span>ASCII Fallback (&#x025B;&#x2192;e, &#x0254;&#x2192;o, &#x014B;&#x2192;n)</span>
+              <span>Simplify ɛ, ɔ, ŋ</span>
             </label>
           </div>
 
@@ -200,18 +158,18 @@
             <!-- Left Pane: Editable Song & Raw Lyrics -->
             <div class="lyrics-pane">
               <div class="pane-header">
-                <h3>Raw Lyrics Editor</h3>
-                <button type="button" class="btn btn-ghost btn-sm" id="btn-lyrics-clear">New / Clear</button>
+                <h3>Song editor</h3>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-lyrics-clear">New song</button>
               </div>
 
               <div class="lyrics-meta-grid">
                 <label class="field">
-                  <span>Song Title</span>
+                  <span>Song title</span>
                   <input type="text" class="input" id="lyrics-title" placeholder="e.g. M&#x025B;kra Hyira Awurade" autocomplete="off" />
                 </label>
                 <label class="field">
-                  <span>Artist / Choir (optional)</span>
-                  <input type="text" class="input" id="lyrics-artist" placeholder="e.g. Sinach / IPHC Choir" autocomplete="off" />
+                  <span>Artist or choir</span>
+                  <input type="text" class="input" id="lyrics-artist" placeholder="Optional" autocomplete="off" />
                 </label>
                 <label class="field">
                   <span>Language</span>
@@ -225,30 +183,30 @@
                 </label>
               </div>
 
-              <label class="field lyrics-textarea-field">
-                <span>Raw Lyrics (paste or edit directly)</span>
+              <div class="field lyrics-textarea-field">
+                <div class="character-row"><label for="lyrics-raw">Lyrics</label><div id="letters" role="group" aria-label="Insert a Ghanaian letter"><button type="button" aria-label="Insert ɛ">ɛ</button><button type="button" aria-label="Insert ɔ">ɔ</button><button type="button" aria-label="Insert ŋ">ŋ</button><button type="button" aria-label="Insert Ɛ">Ɛ</button><button type="button" aria-label="Insert Ɔ">Ɔ</button><button type="button" aria-label="Insert Ŋ">Ŋ</button></div></div>
                 <textarea
                   class="input lyrics-textarea"
                   id="lyrics-raw"
-                  rows="13"
-                  placeholder="Paste local Ghanaian choruses or click a search result above..."
+                  rows="9" maxlength="60000"
+                  placeholder="Paste lyrics here. Leave a blank line between verses."
                 ></textarea>
-              </label>
+              </div>
             </div>
 
-            <!-- Right Pane: Live EasyWorship Slide Preview -->
+            <!-- Right Pane: Live Slide preview -->
             <div class="lyrics-pane">
               <div class="pane-header">
-                <h3>EasyWorship Slide Preview</h3>
+                <h3>Slide preview</h3>
                 <span class="slice-pill" id="lyrics-slide-count">0 slides</span>
               </div>
 
               <div class="slides-preview-box" id="lyrics-preview-slides" aria-live="polite">
-                <div class="slides-empty">Type or paste lyrics on the left to preview live EasyWorship <code>\n\n</code> slides.</div>
+                <div class="slides-empty">Your slides will appear here as you type.</div>
               </div>
 
               <div class="lyrics-actions-bar">
-                <button type="button" class="btn btn-primary" id="btn-lyrics-copy">Copy for EasyWorship</button>
+                <button type="button" class="btn btn-primary" id="btn-lyrics-copy" title="Ctrl + Enter"><svg viewBox="0 0 24 24" aria-hidden="true" width="19" height="19" stroke-width="1.8" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M8 8h12v13H8zM16 5V3H4v13h1"/></svg>Copy for EasyWorship</button>
                 <button type="button" class="btn btn-secondary" id="btn-lyrics-export">Export .txt</button>
                 <button type="button" class="btn btn-ghost" id="btn-lyrics-save">Save to Vault</button>
               </div>
@@ -257,24 +215,15 @@
             </div>
           </div>
 
-          <div class="hygiene-preview">
-            <span class="chip" id="chip-slide-lines">Default Slide Grouping: 2 lines</span>
-            <span class="chip" id="chip-ascii-fallback">Default ASCII Fallback (&#x025B;&#x2192;e, &#x0254;&#x2192;o, &#x014B;&#x2192;n): OFF</span>
-            <span class="chip">Offline Vault: /data/vault.db</span>
-          </div>
+
         </div>
       </section>
 
       <!-- Tab 2: Video & Audio Drop -->
       <section class="tab-panel" id="panel-media" role="tabpanel" aria-labelledby="tab-btn-media" hidden>
-        <div class="panel-header">
-          <div>
-            <h2>Video &amp; Audio Dropper</h2>
-            <p class="panel-desc">Paste a direct media URL or search YouTube in-app. Files are processed in <code>/temp</code> and dropped atomically into EasyWorship 7.</p>
-          </div>
-          <span class="slice-pill slice-pill-ready">Active Module</span>
-        </div>
+        <div class="panel-header"><div><h2>Video &amp; audio</h2><p class="panel-desc">Search YouTube or inspect a link, then choose a format and trim range.</p></div><span class="context-label">Internet required</span></div>
 
+        <div id="media-readiness" role="status"></div>
         <!-- Dual Search / URL Input + Preset Controls -->
         <div class="shell-card">
           <form id="media-search-form" class="media-search-form" novalidate>
@@ -282,8 +231,8 @@
               <input
                 type="text"
                 class="input"
-                id="media-query-input"
-                placeholder="Paste a video URL or type a YouTube search query (e.g. Way Maker Sinach lyric video)..."
+                id="media-query-input" aria-label="YouTube search or media URL"
+                placeholder="Search YouTube or paste a link…"
                 autocomplete="off"
                 required
               />
@@ -325,12 +274,18 @@
             </div>
           </div>
 
-          <div class="hygiene-preview">
-            <span class="chip" id="chip-video-preset">Default Preset: 720p Live Rescue (MP4)</span>
-            <span class="chip" id="chip-loudnorm">Level Audio (loudnorm): ON</span>
-            <span class="chip">Codec Lock: H.264 + AAC</span>
-            <span class="chip">Atomic Move: /temp &#x2192; EW7</span>
-          </div>
+
+
+    <section class="routing-strip" aria-label="Active EasyWorship output folders">
+      <div class="routing-item">
+        <span class="routing-label">Active Videos Folder:</span>
+        <code class="routing-path" id="strip-videos-dir">Loading...</code>
+      </div>
+      <div class="routing-item">
+        <span class="routing-label">Active Audio Folder:</span>
+        <code class="routing-path" id="strip-audio-dir">Loading...</code>
+      </div>
+    </section>
 
           <div class="form-feedback hidden" id="media-error" role="alert"></div>
         </div>
@@ -386,29 +341,23 @@
 
       <!-- Tab 3: Setlist Prep -->
       <section class="tab-panel" id="panel-setlist" role="tabpanel" aria-labelledby="tab-btn-setlist" hidden>
-        <div class="panel-header">
-          <div>
-            <h2>WhatsApp Setlist Batch Prep</h2>
-            <p class="panel-desc">Paste raw WhatsApp setlists, review and edit the confirmation checklist, then run sequential prep without overloading the booth PC.</p>
-          </div>
-          <span class="slice-pill slice-pill-ready">Active Module</span>
-        </div>
+        <div class="panel-header"><div><h2>Setlist prep</h2><p class="panel-desc">Review the message before preparing songs and media in order.</p></div><span class="context-label">WhatsApp</span></div>
 
         <!-- Step 1: Paste Raw WhatsApp Message -->
         <div class="shell-card">
           <div class="pane-header">
-            <h3>1. Paste Raw WhatsApp Message</h3>
+            <h3>1. Paste your WhatsApp message</h3>
             <button type="button" class="btn btn-ghost btn-sm" id="btn-setlist-clear">Clear</button>
           </div>
           <textarea
             class="input setlist-textarea"
-            id="setlist-raw"
+            id="setlist-raw" aria-label="WhatsApp setlist" maxlength="24000"
             rows="7"
             placeholder="Paste a WhatsApp message with timestamps, song titles (English, Twi, Ga, Ewe), and YouTube/media links..."
           ></textarea>
           <div class="setlist-parse-actions">
-            <button type="button" class="btn btn-primary" id="btn-setlist-parse">Parse Setlist</button>
-            <span class="mode-hint">Parsing only checks your local offline Vault &mdash; nothing is fetched or downloaded until you confirm below.</span>
+            <button type="button" class="btn btn-primary" id="btn-setlist-parse">Review setlist</button>
+            <span class="mode-hint">This step checks the vault on this PC.</span>
           </div>
           <div class="form-feedback hidden" id="setlist-error" role="alert"></div>
         </div>
@@ -417,10 +366,10 @@
         <div class="shell-card hidden" id="setlist-checklist-card">
           <div class="setlist-checklist-header">
             <div>
-              <h3>2. Confirmation Checklist</h3>
+              <h3>2. Review the checklist</h3>
               <span class="results-count" id="setlist-summary">0 items</span>
             </div>
-            <div class="setlist-toolbar">
+            <div class="setlist-toolbar"><label class="hygiene-toggle"><input type="checkbox" id="vault-only" checked/>Vault only</label>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-setlist-select-all">Select All</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-setlist-deselect-all">Deselect All</button>
               <button type="button" class="btn btn-secondary btn-sm" id="btn-setlist-add-row">+ Add Item</button>
@@ -442,20 +391,14 @@
 
           <div class="setlist-run-footer">
             <button type="button" class="btn btn-primary" id="btn-setlist-run">Run Prep Batch</button>
-            <span class="mode-hint" id="setlist-run-hint">Executes checked items sequentially with per-item failure isolation.</span>
+            <span class="mode-hint" id="setlist-run-hint">Online prep can search for missing titles and download checked media.</span>
           </div>
         </div>
       </section>
 
       <!-- Tab 4: IPHC Order-of-Service Slide Generator (V1.1) -->
       <section class="tab-panel" id="panel-slides" role="tabpanel" aria-labelledby="tab-btn-slides" hidden>
-        <div class="panel-header">
-          <div>
-            <h2>IPHC Order-of-Service Slide Generator</h2>
-            <p class="panel-desc">Upload the weekly bulletin PDF or paste prayer points &amp; confessions, resolve offline KJV verses, review warnings, and build ready-to-project <code>.pptx</code> decks into <code>/data/exports/</code>.</p>
-          </div>
-          <span class="slice-pill slice-pill-ready">Active Module</span>
-        </div>
+        <div class="panel-header"><div><h2>IPHC slides</h2><p class="panel-desc">Turn a bulletin into PowerPoint slides with offline KJV verses.</p></div><span class="context-label">Order of service</span></div>
 
         <!-- Step 1: Bulletin Input & Template Selector -->
         <div class="shell-card">
@@ -497,8 +440,8 @@
           </label>
 
           <div class="slides-actions-row">
-            <button type="button" class="btn btn-primary" id="btn-slides-preview">Preview Slides &amp; Check Warnings</button>
-            <button type="button" class="btn btn-secondary" id="btn-slides-generate">Generate .pptx Deck</button>
+            <button type="button" class="btn btn-primary" id="btn-slides-preview">Preview slides</button>
+            <button type="button" class="btn btn-secondary" id="btn-slides-generate" disabled>Build PowerPoint</button>
           </div>
 
           <div class="form-feedback hidden" id="slides-feedback" role="status"></div>
@@ -611,7 +554,7 @@
   </div>
 
   <!-- Settings Modal -->
-  <div class="modal-backdrop hidden" id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+  <dialog class="modal-backdrop" id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
     <div class="modal-card">
       <div class="modal-header">
         <div>
@@ -646,7 +589,7 @@
             <input type="text" class="input" name="ew7_audio_dir" id="input-ew7-audio" required />
           </label>
           <label class="field">
-            <span>Exports / Slides Output Directory</span>
+            <span>Export folder inside data (e.g. ./data/exports)</span>
             <input type="text" class="input" name="slides_output_dir" id="input-slides-output" required />
           </label>
         </fieldset>
@@ -690,14 +633,36 @@
               <input type="checkbox" name="lan_bind" id="input-lan-bind" />
               <span>
                 <strong>Allow LAN Access (0.0.0.0)</strong>
-                <small>Off binds strictly to 127.0.0.1. Restart Sidekick after changing this setting.</small>
+                <small>Trusted private Wi-Fi only. Restart to apply. Use the login printed on the booth PC. Traffic is unencrypted.</small>
               </span>
             </label>
           </div>
         </fieldset>
 
         <fieldset class="form-section">
-          <legend>Engine Maintenance</legend>
+          <legend>Media tools</legend>        <div class="health-bar" id="health-bar" aria-live="polite">
+          <span class="badge badge-pending" id="badge-ew7-folders" title="Checking EasyWorship output folders...">
+            <span class="dot"></span>Checking Folders
+          </span>
+          <span class="badge badge-pending" id="badge-yt-dlp" title="Portable ./bin/yt-dlp.exe">
+            <span class="dot"></span>yt-dlp
+          </span>
+          <span class="badge badge-pending" id="badge-ffmpeg" title="Portable ./bin/ffmpeg.exe">
+            <span class="dot"></span>FFmpeg
+          </span>
+          <span class="badge badge-pending" id="badge-ffprobe">FFprobe</span>
+          <span class="badge badge-pending" id="badge-deno" title="Portable ./bin/deno.exe">
+            <span class="dot"></span>Deno
+          </span>
+                  <button type="button" class="btn btn-ghost btn-icon" id="btn-refresh-health" title="Refresh system health" aria-label="Refresh system health">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="23 4 23 10 17 10"></polyline>
+              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+            </svg>
+          </button>
+</div>
+
+
           <div class="updater-row">
             <div class="updater-info">
               <strong>Portable yt-dlp Engine</strong>
@@ -719,7 +684,18 @@
         </div>
       </form>
     </div>
-  </div>
+  </dialog>
+
+  <dialog id="booth-help" aria-labelledby="help-title">
+    <div class="modal-header"><h2 id="help-title">Booth help</h2><form method="dialog"><button class="btn btn-secondary">Close</button></form></div>
+    <div class="modal-body">
+      <section><h3>Find a song during worship</h3>Press <kbd>/</kbd> outside an input. Enter a title or chorus, then press Enter to search the offline vault. Try Mekra for Mɛkra. Use Search online only when connected.</section>
+      <section><h3>Paste into EasyWorship</h3>Check the preview, then press <kbd>Ctrl + Enter</kbd> on Lyrics. In EasyWorship open the song editor, paste with Ctrl + V and check the breaks. A blank line starts a new slide. Copying on a phone uses that phone’s clipboard.</section>
+      <section><h3>Prepare a setlist</h3>Paste the message, review each row, then run the checked items. Vault only skips network lookups. Uncheck links in this mode. Check any uncertain songs in Lyrics.</section>
+      <section><h3>Find a media file</h3>Media needs internet. Check the destination before downloading. DEV MODE means at least one folder falls back to this PC’s data folder. Correct the paths in Settings.</section>
+      <section><h3>Build a service deck</h3>Use a text PDF or paste the bulletin. Preview, check references and re-check edits. Find the PowerPoint files in data/exports unless Settings specifies another folder.</section>
+    </div>
+  </dialog>
 
   <!-- Toast Notification -->
   <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>

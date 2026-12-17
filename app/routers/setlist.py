@@ -2,10 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
-import json
-from typing import AsyncIterator
-
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
@@ -15,6 +11,7 @@ from app.models import (
     SetlistRunRequest,
     SetlistRunStartResponse,
 )
+from app.progress import stream
 from app.services.setlist_engine import SetlistEngine
 
 router = APIRouter(prefix="/api/setlist", tags=["setlist"])
@@ -40,7 +37,7 @@ def run_setlist_batch(
     engine: SetlistEngine = Depends(get_setlist_engine),
 ) -> SetlistRunStartResponse:
     """Start sequential execution of user-confirmed checklist items."""
-    batch = engine.start_batch(payload.items)
+    batch = engine.start_batch(payload.items, vault_only=payload.vault_only)
     return SetlistRunStartResponse(
         job_id=batch.job_id,
         status=batch.status,
@@ -59,31 +56,4 @@ async def stream_setlist_progress(
     if batch is None:
         raise HTTPException(status_code=404, detail=f"Setlist batch '{job_id}' not found.")
 
-    async def event_generator() -> AsyncIterator[str]:
-        sent_idx = 0
-        while True:
-            with batch.condition:
-                pending = list(batch.history[sent_idx:])
-                is_done = batch.done
-
-            for evt in pending:
-                sent_idx += 1
-                yield f"data: {json.dumps(evt.model_dump())}\n\n"
-
-            if is_done:
-                break
-
-            if await request.is_disconnected():
-                break
-
-            await asyncio.sleep(0.08)
-
-    return StreamingResponse(
-        event_generator(),
-        media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "Connection": "keep-alive",
-            "X-Accel-Buffering": "no",
-        },
-    )
+    return stream(batch, request)

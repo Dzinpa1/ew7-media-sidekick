@@ -1,6 +1,6 @@
 @echo off
-setlocal
-cd /d "%~dp0"
+setlocal DisableDelayedExpansion
+cd /d "%~dp0" || exit /b 1
 
 set "PYTHON_EXE="
 if exist ".\runtime\python.exe" (
@@ -22,4 +22,9 @@ echo Runtime: "%PYTHON_EXE%"
 start /b "" cmd /c "ping -n 3 127.0.0.1 >nul && start http://127.0.0.1:8000"
 
 "%PYTHON_EXE%" -m app.main
+if errorlevel 1 (
+    echo Sidekick stopped. Check the error above or an existing window on port 8000.
+    pause
+    exit /b 1
+)
 endlocal

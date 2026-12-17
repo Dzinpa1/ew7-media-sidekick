@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 import logging
-import os
 import re
 import time
 import unicodedata
-import uuid
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 from urllib.parse import urlparse
 
@@ -27,7 +26,11 @@ from app.models import (
     LyricsSearchResponse,
     VaultSongResponse,
 )
-from app.services.media_engine import resolve_unique_destination, sanitize_filename
+from app.services.media_engine import (
+    MediaEngineError,
+    atomic_deliver,
+    validate_media_url,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -296,7 +299,7 @@ class LyricsEngine:
 
     def _search_lrclib(self, query: str, timeout: float = 5.0) -> list[LyricsSearchItem]:
         headers = {"User-Agent": BROWSER_USER_AGENT, "Accept": "application/json"}
-        with httpx.Client(timeout=timeout, headers=headers, follow_redirects=True) as client:
+        with httpx.Client(timeout=timeout, headers=headers, follow_redirects=False) as client:
             resp = client.get(LRCLIB_SEARCH_URL, params={"q": query})
             resp.raise_for_status()
             payload = resp.json()
@@ -347,7 +350,7 @@ class LyricsEngine:
         headers = {"User-Agent": BROWSER_USER_AGENT}
         inspected = 0
 
-        with httpx.Client(headers=headers, follow_redirects=True) as client:
+        with httpx.Client(headers=headers, follow_redirects=False) as client:
             for res in ddgs_results:
                 remaining = deadline - time.monotonic()
                 if remaining <= 0.5 or inspected >= 3 or len(items) >= 2:
@@ -363,13 +366,14 @@ class LyricsEngine:
 
                 inspected += 1
                 try:
+                    validate_media_url(href)
                     page_resp = client.get(href, timeout=min(4.0, remaining))
-                    if page_resp.status_code != 200:
+                    if page_resp.status_code != 200 or len(page_resp.text) > 1_000_000:
                         continue
                     extracted = extract_lyrics_from_html(page_resp.text)
                     if not extracted:
                         continue
-                except httpx.HTTPError:
+                except (httpx.HTTPError, MediaEngineError):
                     continue
 
                 raw_title = str(res.get("title") or query).strip()
@@ -473,6 +477,9 @@ class LyricsEngine:
             )
         )
 
+        if not formatted.slide_count:
+            raise LyricsEngineError("Nothing to export after formatting. Check your lyrics and header option.")
+        export_dir = self.config_manager.export_folder()
         if save_to_vault or existing_song is None:
             saved_row = self.vault.upsert_song(
                 title=request.title,
@@ -484,25 +491,11 @@ class LyricsEngine:
         else:
             saved_row = existing_song
 
-        settings = self.config_manager.load_settings()
-        export_dir = Path(settings.slides_output_dir)
-        if not export_dir.is_absolute():
-            export_dir = (self.config_manager.base_dir / export_dir).resolve()
-        export_dir.mkdir(parents=True, exist_ok=True)
-
-        safe_base = sanitize_filename(request.title)
-        dest_path = resolve_unique_destination(export_dir, safe_base, ".txt")
-        tmp_path = export_dir / f".{dest_path.stem}.{uuid.uuid4().hex[:8]}.tmp"
-
-        try:
-            tmp_path.write_text(formatted.formatted_text + "\n", encoding="utf-8")
-            os.replace(tmp_path, dest_path)
-        finally:
-            if tmp_path.exists():
-                try:
-                    tmp_path.unlink()
-                except OSError:
-                    pass
+        self.config_manager.ensure_runtime_dirs()
+        with TemporaryDirectory(dir=self.config_manager.temp_dir, prefix="lyrics-") as tmp:
+            staged = Path(tmp) / "slides.txt"
+            staged.write_text(formatted.formatted_text + "\n", encoding="utf-8", newline="\n")
+            dest_path = atomic_deliver(staged, export_dir, request.title, ".txt")
 
         return LyricsExportResponse(
             filename=dest_path.name,

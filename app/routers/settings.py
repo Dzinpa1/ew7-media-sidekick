@@ -5,7 +5,12 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Request
 
 from app.config import ConfigManager
-from app.models import AppSettings, HealthResponse, SettingsResponse, YtDlpUpdateResponse
+from app.models import (
+    AppSettings,
+    HealthResponse,
+    SettingsResponse,
+    YtDlpUpdateResponse,
+)
 from app.services.media_engine import MediaEngine
 from app.services.setlist_engine import SetlistEngine
 

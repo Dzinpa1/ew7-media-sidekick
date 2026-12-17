@@ -14,11 +14,13 @@ from app.database import SongsVault, fold_for_search
 from app.models import (
     LyricsExportRequest,
     LyricsFormatRequest,
+    LyricsSearchItem,
     SetlistBatchProgressEvent,
     SetlistItem,
     SetlistItemResult,
     SetlistParseResponse,
 )
+from app.progress import register_job
 from app.services.lyrics_engine import LyricsEngine, LyricsEngineError, format_lyrics
 from app.services.media_engine import MediaEngine, MediaEngineError, validate_trim_range
 
@@ -39,7 +41,7 @@ LEADING_LIST_MARKER_RE = re.compile(
     r"^\s*(?:(?:\d{1,2}|[a-zA-Z])[.)\]]\s+|\d{1,2}\s*[-–—]\s+|[-*•▪▫◦‣➤►➔👉🎵🎶🎤🙏🔥✨✅▶️–—]+\s*)+"
 )
 INLINE_TIME_RANGE_RE = re.compile(
-    r"\(?\s*(\d{1,2}:\d{2}(?::\d{2})?)\s*[-–—to]+\s*(\d{1,2}:\d{2}(?::\d{2})?)\s*\)?",
+    r"\(?\s*(\d{1,2}:\d{2}(?::\d{2})?)\s*(?:[-–—]|to)\s*(\d{1,2}:\d{2}(?::\d{2})?)\s*\)?",
     re.IGNORECASE,
 )
 
@@ -103,11 +105,11 @@ CHAT_FILLER_PREFIXES = (
     "here is the",
     "here are the",
     "see you at",
-    "god bless",
-    "thank you",
+
+
     "thanks everyone",
     "thanks team",
-    "shalom",
+
     "happy sunday",
     "media team",
 )
@@ -166,6 +168,8 @@ def _is_noise_or_section_header(cleaned: str) -> bool:
         return True
 
     # Conversational greetings / sign-offs (without losing short real titles like "Aseda" or "Mɛkra")
+    if lower.rstrip("!. ") in {"thank you", "god bless", "god bless you", "god bless you all", "shalom"}:
+        return True
     if any(lower.startswith(prefix) for prefix in CHAT_FILLER_PREFIXES):
         return True
 
@@ -197,11 +201,15 @@ def parse_whatsapp_setlist(
     skipped_lines = 0
     counter = 0
 
+    if len(raw_text) > 24000:
+        raise SetlistEngineError("Paste a shorter setlist.", 422)
     for raw_line in raw_text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
         line = _strip_whatsapp_prefix(raw_line)
         if not line:
             continue
 
+        if len(line) > 2048:
+            raise SetlistEngineError("Split long entries onto separate lines.", 422)
         urls = URL_RE.findall(line)
         if urls:
             # Extract non-URL hint text on this same line
@@ -226,6 +234,8 @@ def parse_whatsapp_setlist(
                 clean_url = raw_url.rstrip(").,;!?]}>")
                 if not clean_url or clean_url in seen_urls:
                     continue
+                if counter >= 60:
+                    raise SetlistEngineError("Use up to 60 entries at a time.", 422)
                 seen_urls.add(clean_url)
                 counter += 1
                 items.append(
@@ -255,8 +265,9 @@ def parse_whatsapp_setlist(
         seen_songs.add(song_key)
 
         # Offline-only Local Vault check (zero network calls)
-        vault_matches = vault.search_songs(cleaned, limit=1)
-        vault_hit = vault_matches[0] if vault_matches else None
+        if counter >= 60 or len(cleaned) > 240:
+            raise SetlistEngineError("Use up to 60 entries and 240 characters per title.", 422)
+        vault_hit = vault.exact_song(cleaned)
 
         counter += 1
         items.append(
@@ -294,6 +305,8 @@ class SetlistBatchState:
     completed: int = 0
     current_item_id: str | None = None
     done: bool = False
+    vault_only: bool = False
+    version: int = 0
     history: list[SetlistBatchProgressEvent] = field(default_factory=list)
     condition: threading.Condition = field(default_factory=threading.Condition)
 
@@ -311,6 +324,8 @@ class SetlistBatchState:
     def emit(self) -> None:
         with self.condition:
             self.history.append(self.snapshot())
+            self.version += 1
+            del self.history[:-3]
             self.condition.notify_all()
 
 
@@ -347,9 +362,13 @@ class SetlistEngine:
         with self._lock:
             return any(not batch.done for batch in self._batches.values())
 
-    def start_batch(self, items: list[SetlistItem]) -> SetlistBatchState:
+    def start_batch(self, items: list[SetlistItem], *, vault_only: bool = False) -> SetlistBatchState:
         """Start sequential execution of user-confirmed checklist items."""
         confirmed = [item for item in items if item.checked]
+        if len({item.id for item in confirmed}) != len(confirmed):
+            raise SetlistEngineError("Checklist rows must have unique IDs.", 422)
+        if vault_only and any(item.kind == "media" for item in confirmed):
+            raise SetlistEngineError("Uncheck media links or enable online prep.", 422)
         if not confirmed:
             raise SetlistEngineError("Select at least one checklist item to run.", 400)
 
@@ -366,19 +385,25 @@ class SetlistEngine:
             )
             for item in confirmed
         ]
-        batch = SetlistBatchState(job_id=job_id, items=result_items)
+        batch = SetlistBatchState(job_id=job_id, items=result_items, vault_only=vault_only)
         batch.emit()
 
         with self._lock:
-            self._batches[job_id] = batch
+            self.media_engine.check_idle_updater()
+            register_job(self._batches, batch, limit=1, retained=3)
 
         worker = threading.Thread(
             target=self._run_batch_worker,
             args=(batch, confirmed),
-            daemon=True,
+            daemon=False,
             name=f"setlist-batch-{job_id}",
         )
-        worker.start()
+        try:
+            worker.start()
+        except RuntimeError:
+            with self._lock:
+                self._batches.pop(job_id, None)
+            raise
         return batch
 
     def _run_batch_worker(
@@ -400,52 +425,48 @@ class SetlistEngine:
 
                 try:
                     if item.kind == "song":
-                        self._process_song_item(item, res_slot)
+                        self._process_song_item(item, res_slot, batch.vault_only)
                     else:
                         self._process_media_item(batch.job_id, idx, item, res_slot)
                 except (MediaEngineError, LyricsEngineError) as exc:
                     res_slot.status = "error"
                     res_slot.error = exc.message
                     res_slot.message = exc.message
-                except Exception as exc:  # pragma: no cover - defensive isolation
-                    logger.exception("Setlist item %s failed unexpectedly: %s", item.id, exc)
+                except Exception:  # pragma: no cover - defensive isolation
+                    logger.exception("Setlist item %s failed unexpectedly", item.id)
                     res_slot.status = "error"
-                    res_slot.error = str(exc)
-                    res_slot.message = f"Failed: {exc}"
+                    res_slot.error = "Check the booth console and retry this item."
+                    res_slot.message = res_slot.error
                 finally:
                     batch.completed += 1
                     batch.emit()
         finally:
-            batch.current_item_id = None
-            batch.status = "completed"
-            batch.done = True
-            batch.emit()
+            with batch.condition:
+                batch.current_item_id = None
+                batch.status = "completed"
+                batch.done = True
+                batch.emit()
 
-    def _process_song_item(self, item: SetlistItem, res_slot: SetlistItemResult) -> None:
+    def _process_song_item(self, item: SetlistItem, res_slot: SetlistItemResult, vault_only: bool) -> None:
         query = (item.title or "").strip()
         if not query:
             res_slot.status = "needs_review"
             res_slot.message = "Missing song title."
             return
 
-        search_res = self.lyrics_engine.search_lyrics(query)
-        if not search_res.results:
-            res_slot.status = "needs_review"
-            res_slot.message = (
-                "No lyrics found (offline)."
-                if search_res.offline
-                else "No lyrics found — try Grab Lyric Video."
-            )
-            return
-
-        top = search_res.results[0]
+        existing_row = self.vault.exact_song(query)
+        if existing_row:
+            top = LyricsSearchItem(**{**existing_row, "source": "vault"})
+        else:
+            results = [] if vault_only else self.lyrics_engine.search_lyrics(query).results
+            exact = [r for r in results if fold_for_search(r.title) == fold_for_search(query)]
+            if len(exact) != 1 or exact[0].source == "vault":
+                res_slot.status = "needs_review"
+                res_slot.message = "No unique title match. Check the song in Lyrics Rescue."
+                return
+            top = exact[0]
         settings = self.config_manager.load_settings()
-
-        # Clean batch vault writes: skip redundant SQLite upsert for unchanged vault hits
-        is_existing_vault_hit = top.source == "vault" and top.id is not None
-        existing_row = self.vault.get_song(top.id) if is_existing_vault_hit and top.id is not None else None
         should_save = existing_row is None
-
         export_req = LyricsExportRequest(
             title=top.title,
             artist=top.artist,
@@ -501,7 +522,7 @@ class SetlistEngine:
             title_override=item.title.strip() or None,
             job_id=f"sl-{batch_job_id[:8]}-{idx}",
         )
-        folder_label = "EW7 Audio" if item.preset == "mp3" else "EW7 Videos"
+        folder_label = str(final_path.parent)
         res_slot.status = "done"
         res_slot.filename = final_path.name
         res_slot.message = f"Saved to {folder_label}: {final_path.name}"
