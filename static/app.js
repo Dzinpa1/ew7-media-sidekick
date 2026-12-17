@@ -45,6 +45,9 @@
     inputLoudnorm: document.getElementById("input-loudnorm"),
     inputAsciiFallback: document.getElementById("input-ascii-fallback"),
     inputLanBind: document.getElementById("input-lan-bind"),
+    lanPairingBox: document.getElementById("lan-pairing-box"),
+    lanPairingUrl: document.getElementById("lan-pairing-url"),
+    lanPairingLogin: document.getElementById("lan-pairing-login"),
     settingsYtDlpVersion: document.getElementById("settings-ytdlp-version"),
     btnUpdateYtDlp: document.getElementById("btn-update-ytdlp"),
     btnUpdateYtDlpLabel: document.getElementById("btn-update-ytdlp-label"),
@@ -115,6 +118,8 @@
     lyricsError: document.getElementById("lyrics-error"),
     lyricsEmptyBridge: document.getElementById("lyrics-empty-bridge"),
     lyricsEmptyQuery: document.getElementById("lyrics-empty-query"),
+    lyricsEmptyHint: document.getElementById("lyrics-empty-hint"),
+    btnLyricsEmptyOnline: document.getElementById("btn-lyrics-empty-online"),
     btnLyricVideoBridge: document.getElementById("btn-lyric-video-bridge"),
     lyricsResultsSection: document.getElementById("lyrics-results-section"),
     lyricsResultsHeading: document.getElementById("lyrics-results-heading"),
@@ -426,6 +431,30 @@
     elements.settingsFeedback.className = `form-feedback ${type}`;
   }
 
+  async function refreshLanPairingInfo() {
+    if (!elements.lanPairingBox) return;
+    try {
+      const resp = await fetch("/api/settings/lan-info", { cache: "no-store" });
+      if (!resp.ok) {
+        elements.lanPairingBox.classList.add("hidden");
+        return;
+      }
+      const info = await resp.json();
+      if (info.lan_active && info.password) {
+        const urls = Array.isArray(info.lan_urls) && info.lan_urls.length
+          ? info.lan_urls.join("  •  ")
+          : "Use this PC's local IP on port 8000";
+        elements.lanPairingUrl.textContent = urls;
+        elements.lanPairingLogin.textContent = `${info.username || "booth"} / ${info.password}`;
+        elements.lanPairingBox.classList.remove("hidden");
+      } else {
+        elements.lanPairingBox.classList.add("hidden");
+      }
+    } catch (_err) {
+      elements.lanPairingBox.classList.add("hidden");
+    }
+  }
+
   async function openSettingsModal() {
     setFormFeedback("", "");
     setYtDlpUpdateFeedback("", "");
@@ -434,6 +463,7 @@
     elements.settingsModal.showModal();
     try {
       await loadSettings();
+      void refreshLanPairingInfo();
       if (latestHealth && elements.settingsYtDlpVersion) {
         elements.settingsYtDlpVersion.textContent = latestHealth.yt_dlp_ok
           ? latestHealth.yt_dlp_version || "Detected"
@@ -572,8 +602,8 @@
     try {
       const resp = await fetch("/api/lyrics/vault/count", { cache: "no-store" });
       if (!resp.ok) return;
-      const songs = await resp.json();
-      elements.btnLyricsVault.textContent = `Browse vault (${songs.count})`;
+      const countData = await resp.json();
+      elements.btnLyricsVault.textContent = `Browse vault (${countData.count})`;
     } catch (_err) {
       // Non-fatal on startup.
     }
@@ -768,6 +798,14 @@
       renderLyricResults(results, useWeb ? "Search results" : "Vault matches");
       if (!results.length) {
         elements.lyricsEmptyQuery.textContent = query;
+        if (elements.btnLyricsEmptyOnline) {
+          elements.btnLyricsEmptyOnline.classList.toggle("hidden", useWeb);
+        }
+        if (elements.lyricsEmptyHint) {
+          elements.lyricsEmptyHint.textContent = useWeb
+            ? "Need it live right now? Jump straight to Video & Audio Drop and grab a lyric video."
+            : "Not saved in the offline vault yet. Try Search Online Lyrics or grab a lyric video.";
+        }
         elements.lyricsEmptyBridge.classList.remove("hidden");
       } else if (results.length === 1 && !dirty && !elements.lyricsRaw.value.trim()) {
         loadLyricIntoEditor(results[0]);
@@ -793,7 +831,7 @@
         return;
       }
       const songs = await resp.json();
-      elements.btnLyricsVault.textContent = `Browse vault (${songs.count})`;
+      void refreshVaultCount();
       if (!songs.length) {
         renderLyricResults([], "Offline Vault");
         setLyricsBanner(
@@ -1273,7 +1311,10 @@
   }
 
   async function startMediaDownload(targetItem) {
-    if (elements.btnMediaDrop.disabled) return;
+    if (elements.btnMediaDrop.disabled) {
+      showToast("A media download is already in progress.", "err");
+      return;
+    }
     const item = targetItem || selectedMedia;
     if (!item || !item.url) {
       setMediaError("Select a video or inspect a URL first.");
@@ -2462,6 +2503,9 @@
 
     elements.lyricsSearchForm.addEventListener("submit", handleLyricsSearch);
     elements.btnLyricsVault.addEventListener("click", handleBrowseVault);
+    if (elements.btnLyricsEmptyOnline) {
+      elements.btnLyricsEmptyOnline.addEventListener("click", () => online.click());
+    }
     elements.btnLyricVideoBridge.addEventListener("click", triggerLyricVideoEmergencyBridge);
     elements.lyricsRaw.addEventListener("input", scheduleLiveFormat);
     elements.lyricsStripHeaders.addEventListener("change", formatLyricsLive);

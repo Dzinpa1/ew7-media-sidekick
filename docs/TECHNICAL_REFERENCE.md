@@ -6,7 +6,8 @@ Run a single Uvicorn worker. FastAPI serves local static assets and synchronous 
 
 | Location | Purpose |
 | --- | --- |
-| app/main.py, app/boundary.py | Application lifespan, exception mapping, local host and LAN policy |
+| app/main.py, app/boundary.py | Application lifespan, exception mapping, local host, streamed body limit, and LAN policy |
+| app/desktop.py | Windowless `pythonw.exe` host, native Win32 `ctypes` system tray, single-instance named mutex, readiness-gated browser open, HKCU auto-startup, Desktop `.lnk` shortcut, rotating `/data/sidekick.log`, and `WM_CLOSE` graceful shutdown |
 | app/routers, app/models.py | JSON and upload contracts. Read the local /openapi.json for exact schemas. |
 | app/config.py, app/database.py | Validated config, per-operation SQLite connections, vault queries and writes |
 | app/services | Lyrics, media, WhatsApp and IPHC domain logic |
@@ -28,7 +29,7 @@ All paths below start with /api. JSON is the default. Multipart endpoints expect
 
 | Method and suffix | Behavior |
 | --- | --- |
-| GET /health, GET /settings | Effective paths, development fallback and media readiness, or saved defaults and paths |
+| GET /health, GET /settings, GET /settings/lan-info | Effective paths, development fallback and media readiness, saved defaults, or localhost-only active LAN URLs & session password |
 | POST /settings, POST /settings/update-ytdlp | Local administrator actions. Binding changes require restart. The updater holds an exclusive gate, uses a recovery copy and checks the version. |
 | GET /lyrics/vault, /lyrics/vault/count | Recent 200 or up to 50 filtered with q. The count endpoint returns the full total. |
 | GET /lyrics/search?q= | Explicit online request with local results, LRCLIB, then DDGS on a miss. Providers can fail independently of the vault. |

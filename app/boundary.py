@@ -18,6 +18,17 @@ HEADERS = {
 }
 
 
+class _BodyTooLargeError(Exception):
+    """Raised internally when a streamed request body exceeds MAX_BODY."""
+
+
+def is_local_request(req: Request) -> bool:
+    """Return True when the HTTP request originates from loopback (or TestClient)."""
+    host = req.headers.get("host", "").lower()
+    peer = req.client.host if req.client else ""
+    return peer in LOCAL or (peer == "testclient" and host == "testserver")
+
+
 class BoothBoundary:
     def __init__(self, app):
         self.app = app
@@ -27,8 +38,7 @@ class BoothBoundary:
             return await self.app(scope, receive, send)
         req = Request(scope)
         host = req.headers.get("host", "").lower()
-        peer = req.client.host if req.client else ""
-        local = peer in LOCAL or (peer == "testclient" and host == "testserver")
+        local = is_local_request(req)
         try:
             name = req.url.hostname
             if name not in LOCAL and not (local and name == "testserver"):
@@ -52,14 +62,37 @@ class BoothBoundary:
             if req.method != "GET" and req.url.path.rstrip("/").startswith("/api/settings"):
                 return await PlainTextResponse("Use Settings on the booth PC.", 403)(scope, receive, send)
 
+        bounded_receive = receive
         if req.method in {"POST", "PUT", "PATCH"}:
-            length = req.headers.get("content-length", "")
-            if not length.isdecimal() or len(length) > 10 or int(length) > MAX_BODY:
-                return await PlainTextResponse("Provide a file under 25 MB.", 413)(scope, receive, send)
+            length = req.headers.get("content-length")
+            if length is not None:
+                if not length.isdecimal() or len(length) > 10 or int(length) > MAX_BODY:
+                    return await PlainTextResponse("Provide a file under 25 MB.", 413)(scope, receive, send)
+
+            received = 0
+
+            async def _capped_receive():
+                nonlocal received
+                message = await receive()
+                if message.get("type") == "http.request":
+                    received += len(message.get("body", b""))
+                    if received > MAX_BODY:
+                        raise _BodyTooLargeError()
+                return message
+
+            bounded_receive = _capped_receive
+
+        response_started = False
 
         async def send_headers(message):
+            nonlocal response_started
             if message["type"] == "http.response.start":
+                response_started = True
                 MutableHeaders(scope=message).update(HEADERS)
             await send(message)
 
-        await self.app(scope, receive, send_headers)
+        try:
+            await self.app(scope, bounded_receive, send_headers)
+        except _BodyTooLargeError:
+            if not response_started:
+                await PlainTextResponse("Provide a file under 25 MB.", 413)(scope, receive, send)

@@ -14,25 +14,25 @@ Use a clean 64-bit Python 3.12 virtual environment built from the pinned require
 .venv\Scripts\python.exe scripts\package_portable.py --verify "E:\EW7-Sidekick"
 ```
 
-A clean release includes a runtime, four executables, application, local UI, two reference assets, the guides, launchers, updater, VERSION.txt and SHA256SUMS. Data and temp must be empty. The manifest detects accidental changes and transfer errors. It cannot authenticate the publisher. Use trusted media. A bundle from a previous format may lack a manifest. Choose a new output folder instead of building over it.
+A clean release includes a portable Python runtime (`python.exe` + `pythonw.exe`), four executables (`yt-dlp.exe`, `deno.exe`, `ffmpeg.exe`, `ffprobe.exe`), application, local UI + `sidekick.ico`, two reference assets, the guides, desktop launchers (`start_sidekick.bat`, `create_desktop_shortcut.bat`, `stop_sidekick.bat`, `start_sidekick_console.bat`), updater, `VERSION.txt`, and `SHA256SUMS`. Data and temp must be empty. The manifest detects accidental changes and transfer errors. It cannot authenticate the publisher. Use trusted media. A bundle from a previous format may lack a manifest. Choose a new output folder instead of building over it.
 
 ## Install and rehearse
 
 1. Copy the complete clean folder to a writable local path, for example `C:\Church Media\EW7-Sidekick`. Avoid shared, synced and read-only folders. Use a short path to leave space for generated filenames.
-2. Run `start_sidekick.bat` as the ordinary booth user. Leave the console open. Browse to [the local page](http://127.0.0.1:8000).
+2. Run `create_desktop_shortcut.bat` once to place a dedicated **EW7 Media Sidekick** icon on the Desktop, then launch it (or run `start_sidekick.bat`) as the ordinary booth user. Sidekick starts silently in the Windows system tray (no visible Command Prompt) and opens [the local page](http://127.0.0.1:8000) automatically once the local server is ready. Optionally right-click the tray icon and enable **Start with Windows** so Sidekick starts quietly in the tray when Windows boots. Use `start_sidekick_console.bat` only if you want a live diagnostic console window.
 3. Find the active EasyWorship profile’s Resources directory. In Settings enter its existing subfolders ending in `Resources\Videos` and `Resources\Audio`. Check both active paths and tool status. Keep exports at `./data/exports` or another dedicated relative folder inside data.
 4. With internet available, prepare a short permitted video and MP3. Check playback and sound in EasyWorship. Disconnect internet, hard reload with Ctrl + Shift + R and confirm search, Twi paste, setlist and PowerPoint generation. Verify the actual projected output.
 5. Keep the working installation and a separate backup through the next rehearsal. Do not switch releases during a service.
 
 ## Optional phone and tablet access
 
-Enable LAN in Settings on the booth PC only on a trusted isolated private network. Stop and restart the server. Allow the firewall exception on the private network only. Use the PC’s private IPv4 address from `ipconfig` with port 8000 on the phone, for example `http://192.168.1.20:8000`. Sign in as `booth` with the password printed in the console. It changes on restart. The browser may cache an old login. Close the private browsing session or sign in again.
+Enable LAN in Settings on the booth PC only on a trusted isolated private network. Exit Sidekick from the system tray and start it again. Allow the firewall exception on the private network only. View the booth PC's LAN URL and current session login (`booth` + temporary password) on the booth PC inside **Settings** or via the tray menu **Show LAN Login...**. It changes on restart. The browser may cache an old login. Close the private browsing session or sign in again.
 
 HTTP is unencrypted. Paired operators can read and save songs, change slide defaults and trigger jobs. Keep credentials and the console private. Never expose the port to the internet or public Wi-Fi. Disable LAN and restart when finished.
 
 ## Back up, upgrade and recover
 
-Wait for downloads and batches to finish. Press Ctrl + C in the console and wait for the process to exit. Back up **all** of `data` to a separate secure device, including any vault journal, WAL and SHM files, custom templates and exports. Verify the copy. An application backup covers code only.
+Wait for downloads and batches to finish. Right-click the Sidekick icon in the Windows system tray and choose **Exit Sidekick** (or run `stop_sidekick.bat`) and wait for it to exit cleanly. Back up **all** of `data` to a separate secure device, including any vault journal, WAL and SHM files, custom templates and exports. Verify the copy. An application backup covers code only.
 
 From the clean USB release run `update_sidekick.bat` and enter the existing installation path. Alternatively use one of the following commands on a trusted Windows PC with the target accessible locally.
 
@@ -49,7 +49,7 @@ The updater stages and verifies files beside the installation before replacing c
 
 | Symptom | First check |
 | --- | --- |
-| Browser cannot connect | Check the console for an existing server, missing runtime or port 8000 conflict. Open the local address after startup. |
+| Browser cannot connect | Check the system tray icon, `data\sidekick.log`, or run `start_sidekick_console.bat` to inspect startup errors or port 8000 conflicts. |
 | DEV MODE or missing media | Verify both folder names and write permissions. Inspect the displayed fallback paths. Files already saved there stay there. |
 | Media tools missing | Check the four executables and any antivirus quarantine. Restore from a trusted release. |
 | Online search or download fails | Confirm internet access and a public link. Between services try Settings → Update yt-dlp Engine when idle. HTTP 409 means another job or update is running. |

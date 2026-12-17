@@ -399,6 +399,12 @@ code {
   font-size: 0.84rem;
 }
 
+.emergency-bridge-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .lyrics-results-wrap {
   display: flex;
   flex-direction: column;
@@ -1552,7 +1558,7 @@ button:active:not(:disabled) {transform: translateY(1px)}
 .context-label {font-size: 13px; font-weight: 600; color: var(--text-secondary)}
 .context-label::before {content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent-primary); margin-right: 7px}
 #panel-media .context-label::before {background: var(--status-warn-text)}
-#panel-lyrics > .shell-card:nth-of-type(3) {padding: 0; background: none; border: none}
+.lyrics-editor-shell {padding: 0; background: none; border: none}
 .lyrics-hygiene-bar {background: transparent; padding: 0; border: 0; column-gap: 22px}
 .hygiene-radio-group {order: -1}
 .radio-pill {font-size: 14px; font-weight: 600; min-width: 39px; justify-content: center; min-height: 36px}

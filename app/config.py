@@ -84,10 +84,18 @@ class ConfigManager:
 
     def export_folder(self) -> Path:
         folder = self.base_dir / self.load_settings().slides_output_dir
-        if folder.resolve() != folder or not folder.resolve().is_relative_to(self.data_dir):
+        check = folder
+        while True:
+            if check.is_symlink() or check.is_junction():
+                raise ValueError("Exports must stay in the local data folder.")
+            if check == self.base_dir or check == check.parent:
+                break
+            check = check.parent
+        resolved = folder.resolve()
+        if not resolved.is_relative_to(self.data_dir.resolve()):
             raise ValueError("Exports must stay in the local data folder.")
-        folder.mkdir(parents=True, exist_ok=True)
-        return folder
+        resolved.mkdir(parents=True, exist_ok=True)
+        return resolved
 
     def clear_staging(self, folder: Path) -> None:
         """Retry transient file locks left by helpers and on-access scanners."""
@@ -259,7 +267,7 @@ class ConfigManager:
                 text=True,
                 encoding="utf-8",
                 errors="replace",
-                timeout=10,
+                timeout=20,
                 creationflags=CREATE_NO_WINDOW,
                 check=False,
             )

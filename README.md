@@ -2,7 +2,7 @@
 
 Prepare songs, media and IPHC service decks on a Windows 10 or 11 projection PC. One local Python process serves the interface at [127.0.0.1:8000](http://127.0.0.1:8000). Volunteers use a browser. The portable release includes its own Python runtime and media tools.
 
-**Already have the USB release?** Start with [the booth card](README_CHURCH_BOOTH.md). Copy the complete release to a writable local folder, open `start_sidekick.bat` and leave its console open. A GitHub source ZIP lacks the Windows runtime and executables.
+**Already have the USB release?** Start with [the booth card](README_CHURCH_BOOTH.md). Copy the complete `EW7-Sidekick` release folder to a writable local folder (e.g., `C:\EW7-Sidekick`), double-click `start_sidekick.bat` (or run `create_desktop_shortcut.bat` once for a dedicated Desktop icon), and manage Sidekick from the Windows system tray with no visible Command Prompt window. A GitHub source ZIP lacks the portable Python runtime and Windows media executables.
 
 | Task | Available without Wi-Fi | Requires internet |
 | --- | --- | --- |
@@ -35,6 +35,8 @@ py -3.12 -m venv .venv
 .venv\Scripts\python.exe -m pytest -q -W error
 start_sidekick.bat
 ```
+
+Need console output for debugging? Run `start_sidekick_console.bat`. To stop a running tray instance cleanly from the command line, run `stop_sidekick.bat`.
 
 Supply trusted Windows builds of `yt-dlp.exe`, `deno.exe`, `ffmpeg.exe` and `ffprobe.exe` under `bin` for media and packaging. The vault and slides work without them. Check JavaScript with `bin\deno.exe check static\app.js`. No Node build or external UI assets are required. Run one server per installation.
 

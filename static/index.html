@@ -106,11 +106,16 @@
           <div class="emergency-bridge hidden" id="lyrics-empty-bridge">
             <div class="emergency-bridge-text">
               <strong>No lyrics found for <span id="lyrics-empty-query"></span></strong>
-              <p>Need it live right now? Jump straight to Tab 2 and grab a lyric video into EasyWorship.</p>
+              <p id="lyrics-empty-hint">Search online lyrics or jump straight to Video &amp; Audio Drop for a lyric video.</p>
             </div>
-            <button type="button" class="btn btn-warning" id="btn-lyric-video-bridge">
-              Grab Lyric Video Instead
-            </button>
+            <div class="emergency-bridge-actions">
+              <button type="button" class="btn btn-secondary hidden" id="btn-lyrics-empty-online">
+                Search Online Lyrics
+              </button>
+              <button type="button" class="btn btn-warning" id="btn-lyric-video-bridge">
+                Grab Lyric Video Instead
+              </button>
+            </div>
           </div>
 
           <!-- Clickable Search / Vault Results -->
@@ -124,7 +129,7 @@
         </div>
 
         <!-- Projection Hygiene Controls + Split-Pane Editor -->
-        <div class="shell-card">
+        <div class="shell-card lyrics-editor-shell">
           <div class="lyrics-hygiene-bar" aria-label="Projection Hygiene Controls">
             <label class="hygiene-toggle">
               <input type="checkbox" id="lyrics-strip-headers" checked />
@@ -580,6 +585,7 @@
 
         <fieldset class="form-section">
           <legend>EasyWorship 7 Watched Folders</legend>
+          <p class="mode-hint">Folders must point to existing <code>Resources\Videos</code> and <code>Resources\Audio</code> paths; missing paths safely fall back to DEV MODE.</p>
           <label class="field">
             <span>EW7 Videos Directory</span>
             <input type="text" class="input" name="ew7_videos_dir" id="input-ew7-videos" required />
@@ -633,9 +639,16 @@
               <input type="checkbox" name="lan_bind" id="input-lan-bind" />
               <span>
                 <strong>Allow LAN Access (0.0.0.0)</strong>
-                <small>Trusted private Wi-Fi only. Restart to apply. Use the login printed on the booth PC. Traffic is unencrypted.</small>
+                <small>Trusted private Wi-Fi only. Restart Sidekick to apply. Traffic is unencrypted.</small>
               </span>
             </label>
+          </div>
+          <div class="routing-banner hidden" id="lan-pairing-box">
+            <strong>Active LAN Pairing (This Session)</strong>
+            <div class="routing-banner-paths">
+              <div><span>Booth URL:</span> <code id="lan-pairing-url">-</code></div>
+              <div><span>Login:</span> <code id="lan-pairing-login">-</code></div>
+            </div>
           </div>
         </fieldset>
 

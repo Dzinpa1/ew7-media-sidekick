@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Request
+import ipaddress
+import socket
 
+from fastapi import APIRouter, Depends, HTTPException, Request
+
+from app.boundary import is_local_request
 from app.config import ConfigManager
 from app.models import (
     AppSettings,
@@ -52,6 +56,52 @@ def update_settings(
     """Validate and atomically save settings to /data/config.json."""
     manager.save_settings(payload)
     return manager.get_settings_response()
+
+
+def get_lan_ipv4_addresses() -> list[str]:
+    """Return private/non-loopback IPv4 addresses bound to this booth PC."""
+    addresses: list[str] = []
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.connect(("192.0.2.1", 80))
+            primary = sock.getsockname()[0]
+            if primary and not primary.startswith("127."):
+                addresses.append(primary)
+    except OSError:
+        pass
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            addr = str(info[4][0])
+            try:
+                parsed = ipaddress.IPv4Address(addr)
+            except ValueError:
+                continue
+            if not parsed.is_loopback and not parsed.is_link_local and addr not in addresses:
+                addresses.append(addr)
+    except OSError:
+        pass
+    return addresses
+
+
+@router.get("/settings/lan-info")
+def get_lan_info(
+    request: Request,
+    manager: ConfigManager = Depends(get_config_manager),
+) -> dict[str, object]:
+    """Return active LAN URLs and per-run pairing credentials to the local booth PC only."""
+    if not is_local_request(request):
+        raise HTTPException(status_code=403, detail="Use Settings on the booth PC.")
+    cfg = manager.load_settings()
+    pin = getattr(request.app.state, "lan_password", None)
+    active = bool(pin)
+    urls = [f"http://{ip}:8000" for ip in get_lan_ipv4_addresses()] if active else []
+    return {
+        "lan_bind": cfg.lan_bind,
+        "lan_active": active,
+        "lan_urls": urls,
+        "username": "booth",
+        "password": pin if active else None,
+    }
 
 
 @router.post("/settings/update-ytdlp", response_model=YtDlpUpdateResponse)

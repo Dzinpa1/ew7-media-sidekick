@@ -1,6 +1,6 @@
 # Sunday booth card
 
-**Start** by opening `start_sidekick.bat` on the projection PC. Leave the console open. If the browser opens early, refresh [the local page](http://127.0.0.1:8000) once the console says Uvicorn is running. Choose the sun or moon to switch theme. The question mark opens offline help.
+**Start** by double-clicking **EW7 Media Sidekick** on the Desktop (run `create_desktop_shortcut.bat` once after copying from USB) or opening `start_sidekick.bat`. Sidekick runs quietly in the **Windows system tray** (bottom-right taskbar) with no Command Prompt window and opens [the local page](http://127.0.0.1:8000) automatically once ready. Clicking the tray icon reopens the page; right-click it for status, **Start with Windows**, **LAN Login**, **Open Data Folder**, **View Log**, or **Exit Sidekick**. Choose the sun or moon to switch theme. The question mark opens offline help.
 
 ## A song is called unexpectedly
 
@@ -15,6 +15,6 @@ If the clipboard fails, use **Export .txt** and open the file in `data\exports` 
 - **Media** shows where finished files go. If DEV MODE appears, check both paths. A local fallback file will not appear automatically in EasyWorship.
 - **Setlist** starts in Vault only. Review every row and uncheck links for offline preparation.
 - **Slides** needs a preview before building. Re-check changes and open both decks before projection.
-- **Stop** by waiting for jobs to finish and pressing Ctrl + C in the console. Closing the browser alone leaves Sidekick running.
+- **Stop** by waiting for jobs to finish, right-clicking the Sidekick icon in the Windows system tray, and choosing **Exit Sidekick** (or running `stop_sidekick.bat`). Closing the browser tab alone leaves Sidekick running in the tray.
 
 See the [volunteer guide](docs/USER_GUIDE.md) and [installation and recovery manual](docs/DEPLOYMENT_GUIDE.md). Keep the previous working installation until rehearsal succeeds.

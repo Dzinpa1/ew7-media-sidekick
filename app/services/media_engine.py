@@ -12,6 +12,7 @@ import shutil
 import signal
 import subprocess
 import threading
+import time
 import uuid
 from collections.abc import Callable
 from contextlib import contextmanager
@@ -1029,9 +1030,23 @@ class MediaEngine:
             try:
                 if backup is not None:
                     if verified:
-                        backup.unlink(missing_ok=True)
+                        try:
+                            backup.unlink(missing_ok=True)
+                        except OSError:
+                            logger.warning("Could not delete yt-dlp recovery copy %s", backup)
                     else:
-                        os.replace(backup, yt_dlp)
+                        restored = False
+                        for delay in (0.0, 0.1, 0.3, 0.6):
+                            if delay:
+                                time.sleep(delay)
+                            try:
+                                os.replace(backup, yt_dlp)
+                                restored = True
+                                break
+                            except OSError:
+                                continue
+                        if not restored:
+                            logger.error("Could not restore yt-dlp from recovery copy %s", backup)
                         self.config_manager.invalidate_yt_dlp_version_cache()
             finally:
                 self._update_lock.release()

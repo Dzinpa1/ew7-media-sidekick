@@ -1,6 +1,6 @@
 # Volunteer guide
 
-Start on the projection PC. Open `start_sidekick.bat` and keep its console open. Select Help for a short offline guide. Use the theme button for a dark booth or bright rehearsal room. Your browser remembers this choice when storage is available.
+Start on the projection PC by double-clicking the **EW7 Media Sidekick** Desktop icon (or `start_sidekick.bat`). Sidekick starts quietly in the Windows system tray (no Command Prompt stays open) and opens your browser automatically once ready. Double-clicking the icon while Sidekick is already running simply reopens the browser tab. Right-click the tray icon to reopen the app, toggle **Start with Windows**, open the `data` folder, view `data\sidekick.log`, or **Exit Sidekick**. Select Help for a short offline guide, and use the theme button for a dark booth or bright rehearsal room.
 
 ## Lyrics Rescue
 
@@ -59,4 +59,4 @@ Save typography, template selection or correction rules before making detailed p
 
 ## Using a phone
 
-Ask the booth operator for the private LAN address and current sign-in. Exports and downloads land on the booth PC. Copy uses your phone’s clipboard. Open the saved song on the PC to paste into EasyWorship. Only the booth PC can change general Settings or update yt-dlp.
+Ask the booth operator for the private LAN address and current sign-in (visible on the booth PC in **Settings** and in the system tray menu under **Show LAN Login...**). Exports and downloads land on the booth PC. Copy uses your phone’s clipboard. Open the saved song on the PC to paste into EasyWorship. Only the booth PC can change general Settings or update yt-dlp.

@@ -1,6 +1,8 @@
 """Regression checks for booth concurrency, routing, uploads and offline use."""
 
 import base64
+import os
+import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -69,10 +71,34 @@ def test_export_containment(path):
         AppSettings(slides_output_dir=path)
 
 
-def test_no_storage_redirect(tmp_path):
+def test_no_storage_redirect(tmp_path, monkeypatch):
     outside = tmp_path / "elsewhere"
     outside.mkdir()
-    (tmp_path / "data").symlink_to(outside, target_is_directory=True)
+    target = tmp_path / "data"
+    created_link = False
+    if os.name == "nt":
+        res = subprocess.run(
+            ["cmd", "/c", "mklink", "/J", str(target), str(outside)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        created_link = res.returncode == 0
+    else:
+        try:
+            target.symlink_to(outside, target_is_directory=True)
+            created_link = True
+        except OSError:
+            created_link = False
+
+    if not created_link:
+        real_is_junction = Path.is_junction
+        monkeypatch.setattr(
+            Path,
+            "is_junction",
+            lambda self: True if self == target else real_is_junction(self),
+        )
+
     with pytest.raises(ValueError):
         ConfigManager(tmp_path)
     assert not list(outside.iterdir())
@@ -103,13 +129,76 @@ def test_lan_requires_pairing_and_local_admin(tmp_path):
     manager = ConfigManager(tmp_path)
     manager.save_settings(AppSettings(lan_bind=True))
     app = create_app(manager)
+    with TestClient(app) as local_client:
+        info = local_client.get("/api/settings/lan-info")
+        assert info.status_code == 200
+        body = info.json()
+        assert body["lan_active"] is True
+        assert body["username"] == "booth"
+        assert body["password"] == app.state.lan_password
     with TestClient(app, base_url="http://192.168.1.8:8000", client=("192.168.1.5", 3556)) as client:
         assert client.get("/").status_code == 401
         token = base64.b64encode(f"booth:{app.state.lan_password}".encode()).decode()
         client.headers["Authorization"] = f"Basic {token}"
         assert client.get("/").status_code == 200
+        assert client.get("/api/settings/lan-info").status_code == 403
         assert client.post("/api/settings", json={}).status_code == 403
         assert client.post("/api/settings/update-ytdlp").status_code == 403
+
+
+def test_post_without_content_length_and_streamed_body_limit(booth):
+    import asyncio
+    from app.boundary import BoothBoundary, MAX_BODY
+
+    _, _, client = booth
+    # Verify static/app.js does not regress Browse vault button to undefined
+    js = client.get("/static/app.js").text
+    assert "Browse vault (${songs.count})" not in js
+
+    # Direct ASGI test: POST with NO Content-Length header passes through (empty body)
+    called = False
+
+    async def ok_app(_scope, receive, send):
+        nonlocal called
+        called = True
+        while (await receive()).get("more_body", False):
+            pass
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"ok"})
+
+    boundary = BoothBoundary(ok_app)
+    scope = {
+        "type": "http",
+        "method": "POST",
+        "scheme": "http",
+        "path": "/api/settings/update-ytdlp",
+        "headers": [(b"host", b"127.0.0.1:8000")],
+        "client": ("127.0.0.1", 50000),
+    }
+    sent: list[dict] = []
+
+    async def empty_receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def capture_send(msg):
+        sent.append(msg)
+
+    asyncio.run(boundary(scope, empty_receive, capture_send))
+    assert called is True
+    assert sent[0]["status"] == 200
+
+    # Streamed/chunked body exceeding MAX_BODY without Content-Length returns 413
+    sent.clear()
+    chunks = [
+        {"type": "http.request", "body": b"x" * (MAX_BODY // 2 + 10), "more_body": True},
+        {"type": "http.request", "body": b"x" * (MAX_BODY // 2 + 10), "more_body": False},
+    ]
+
+    async def big_receive():
+        return chunks.pop(0)
+
+    asyncio.run(boundary(scope, big_receive, capture_send))
+    assert sent[0]["status"] == 413
 
 
 @pytest.mark.parametrize(

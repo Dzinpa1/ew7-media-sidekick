@@ -22,6 +22,7 @@ from scripts.package_portable import (
 def _create_stub_embed_zip(dest: Path) -> Path:
     with zipfile.ZipFile(dest, "w") as zf:
         zf.writestr("python.exe", b"MZ-stub-python-3.12")
+        zf.writestr("pythonw.exe", b"MZ-stub-pythonw-3.12")
         zf.writestr("python312.zip", b"PK-stub-stdlib")
         zf.writestr("python312._pth", "python312.zip\n.\n#import site\n")
     return dest
@@ -31,14 +32,19 @@ def _create_fake_project(root: Path, *, omit_binary: str | None = None, omit_pkg
     # App & static with __pycache__ noise
     (root / "app" / "__pycache__").mkdir(parents=True)
     (root / "app" / "main.py").write_text("app = 'v2'\n", encoding="utf-8")
+    (root / "app" / "desktop.py").write_text("desktop = 'v2'\n", encoding="utf-8")
     (root / "app" / "__pycache__" / "main.cpython-312.pyc").write_bytes(b"pyc")
     (root / "static").mkdir(parents=True)
     (root / "static" / "index.html").write_text("<html>v2</html>", encoding="utf-8")
     (root / "static" / "styles.css").write_text("body{}", encoding="utf-8")
     (root / "static" / "app.js").write_text("console.log('ok');", encoding="utf-8")
+    (root / "static" / "sidekick.ico").write_bytes(b"\x00\x00\x01\x00stub-ico")
 
     # Launchers & booth docs
     (root / "start_sidekick.bat").write_text("@echo off\n", encoding="utf-8")
+    (root / "start_sidekick_console.bat").write_text("@echo off\n", encoding="utf-8")
+    (root / "stop_sidekick.bat").write_text("@echo off\n", encoding="utf-8")
+    (root / "create_desktop_shortcut.bat").write_text("@echo off\n", encoding="utf-8")
     (root / "update_sidekick.bat").write_text("@echo off\n", encoding="utf-8")
     (root / "README.md").write_text("# Sidekick\n", encoding="utf-8")
     (root / "README_CHURCH_BOOTH.md").write_text("# Guide\n", encoding="utf-8")
@@ -97,11 +103,21 @@ def _create_fake_project(root: Path, *, omit_binary: str | None = None, omit_pkg
 def test_start_sidekick_bat_prioritizes_portable_runtime_and_quotes_paths() -> None:
     bat = (PROJECT_ROOT / "start_sidekick.bat").read_text(encoding="utf-8")
     assert 'cd /d "%~dp0"' in bat
-    portable_pos = bat.index(r".\runtime\python.exe")
-    venv_pos = bat.index(r".\.venv\Scripts\python.exe")
+    portable_pos = bat.index(r".\runtime\pythonw.exe")
+    venv_pos = bat.index(r".\.venv\Scripts\pythonw.exe")
     assert portable_pos < venv_pos
-    assert '"%PYTHON_EXE%" -m app.main' in bat
-    assert "http://127.0.0.1:8000" in bat
+    assert '"%PYTHONW_EXE%" -m app.desktop' in bat
+
+    console_bat = (PROJECT_ROOT / "start_sidekick_console.bat").read_text(encoding="utf-8")
+    assert r".\runtime\python.exe" in console_bat
+    assert '"%PYTHON_EXE%" -m app.main' in console_bat
+    assert "http://127.0.0.1:8000" in console_bat
+
+    stop_bat = (PROJECT_ROOT / "stop_sidekick.bat").read_text(encoding="utf-8")
+    assert "-m app.desktop --stop" in stop_bat
+
+    shortcut_bat = (PROJECT_ROOT / "create_desktop_shortcut.bat").read_text(encoding="utf-8")
+    assert "-m app.desktop --create-shortcut" in shortcut_bat
 
 
 def test_update_sidekick_bat_preserves_data_and_creates_backup() -> None:

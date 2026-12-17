@@ -3,8 +3,8 @@ setlocal DisableDelayedExpansion
 cd /d "%~dp0" || exit /b 1
 if not exist "runtime\python.exe" goto :missing
 if not exist "package_portable.py" goto :missing
-echo Close the booth server first. Code moves to a sibling _BACKUP folder.
-echo The target data folder and existing reference files stay in place.
+echo Exit Sidekick from the system tray (or run stop_sidekick.bat) first.
+echo Code moves to a sibling _BACKUP folder; target data and reference files stay in place.
 set "TARGET_DIR=%~1"
 if not defined TARGET_DIR set /p "TARGET_DIR=Existing installation folder [C:\EW7-Sidekick]: "
 if not defined TARGET_DIR set "TARGET_DIR=C:\EW7-Sidekick"

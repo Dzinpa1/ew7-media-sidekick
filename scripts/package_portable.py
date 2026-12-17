@@ -32,6 +32,9 @@ REQUIRED_REFERENCE_ASSETS = (
 )
 REQUIRED_TOP_FILES = (
     "start_sidekick.bat",
+    "start_sidekick_console.bat",
+    "stop_sidekick.bat",
+    "create_desktop_shortcut.bat",
     "update_sidekick.bat",
     "README.md",
     "README_CHURCH_BOOTH.md",
@@ -44,6 +47,9 @@ REQUIRED_DOC_FILES = (
 UPGRADE_DIRS = ("app", "static", "bin", "runtime", "reference_v1_1", "docs")
 UPGRADE_FILES = (
     "start_sidekick.bat",
+    "start_sidekick_console.bat",
+    "stop_sidekick.bat",
+    "create_desktop_shortcut.bat",
     "update_sidekick.bat",
     "README.md",
     "README_CHURCH_BOOTH.md",
@@ -247,9 +253,10 @@ def install_portable_runtime(
     except zipfile.BadZipFile as exc:
         raise PackagingError(f"Invalid embeddable Python zip archive: {embed_zip}") from exc
 
-    python_exe = runtime_dir / "python.exe"
-    if not python_exe.is_file() or python_exe.stat().st_size == 0:
-        raise PackagingError(f"Embeddable runtime missing python.exe after extraction: {python_exe}")
+    for runtime_bin in ("python.exe", "pythonw.exe"):
+        exe_path = runtime_dir / runtime_bin
+        if not exe_path.is_file() or exe_path.stat().st_size == 0:
+            raise PackagingError(f"Embeddable runtime missing {runtime_bin} after extraction: {exe_path}")
 
     _configure_embed_pth(runtime_dir)
     site_packages = runtime_dir / "Lib" / "site-packages"
@@ -335,10 +342,13 @@ def audit_bundle(bundle_dir: Path) -> None:
 
     required_checks = [
         bundle_dir / "runtime" / "python.exe",
+        bundle_dir / "runtime" / "pythonw.exe",
         bundle_dir / "app" / "main.py",
+        bundle_dir / "app" / "desktop.py",
         bundle_dir / "static" / "index.html",
         bundle_dir / "static" / "styles.css",
         bundle_dir / "static" / "app.js",
+        bundle_dir / "static" / "sidekick.ico",
         bundle_dir / "VERSION.txt",
         *(bundle_dir / f for f in REQUIRED_TOP_FILES),
         *(bundle_dir / d for d in REQUIRED_DOC_FILES),
@@ -418,7 +428,7 @@ def build_portable_bundle(
         stage = Path(work) / "release"
         _assemble(root, stage, embed_zip=embed_zip, pip_install=pip_install, verify_packages=verify_packages)
         shutil.copy2(Path(__file__), stage / "package_portable.py")
-        (stage / "SHA256SUMS").write_text(manifest(stage), encoding="utf-8")
+        (stage / "SHA256SUMS").write_text(manifest(stage), encoding="utf-8", newline="\n")
         verify_bundle(stage)
         previous = Path(work) / "previous"
         if out.exists():
