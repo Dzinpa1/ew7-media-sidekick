@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#0e1c41"/><stop offset=".42" stop-color="#233f71"/><stop offset=".78" stop-color="#977bb0"/><stop offset="1" stop-color="#f0acac"/>
+    </linearGradient>
+    <radialGradient id="mist">
+      <stop stop-color="#57e5d7" stop-opacity=".78"/><stop offset="1" stop-color="#37b0ca" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="light" x1=".1" y1=".95" x2=".6" y2=".2">
+      <stop stop-color="#7de3e1" stop-opacity=".05"/><stop offset=".46" stop-color="#47dace" stop-opacity=".46"/><stop offset="1" stop-color="#028dca" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="ridge" x2=".7" y2=".9">
+      <stop stop-color="#214171"/><stop offset="1" stop-color="#436392"/>
+    </linearGradient>
+    <linearGradient id="land" x1=".2" y1=".1" x2=".9" y2=".5">
+      <stop stop-color="#10233e"/><stop offset="1" stop-color="#172c51"/>
+    </linearGradient>
+    <filter id="blur" x="-.2" y="-.5" width="1.4" height="2"><feGaussianBlur stdDeviation="16"/></filter>
+    <pattern id="dust" width="317" height="235" patternUnits="userSpaceOnUse">
+      <path stroke="#f4fffe" stroke-linecap="round" stroke-width="2" opacity=".55" d="M68 51h.1M95 114h.1M33 78h.1M248 214h.1M277 18h.1M10 170h.1M135 86h.1M221 111h.1M57 221h.1M153 12h.1M249 36h.1M176 202h.1M121 219h.1"/>
+      <path stroke="#fff" stroke-linecap="round" stroke-width="3.5" opacity=".8" d="M75 171h.1M245 76h.1M183 105h.1"/>
+    </pattern>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h960v540H0z"/>
+  <ellipse fill="url(#mist)" cx="81" cy="275" rx="495" ry="339"/>
+  <g filter="url(#blur)">
+    <path fill="url(#light)" d="M-40 370Q170 208 291 228T653 115L900-60H-60Z"/>
+    <path fill="none" stroke="#67ffe1" stroke-opacity=".43" stroke-width="30" d="M-30 336Q149 161 272 188T655 83L920-78"/>
+    <path fill="none" stroke="#a793fa" stroke-opacity=".35" stroke-width="37" d="M349 318Q627 191 773 196T1029 20"/>
+  </g>
+  <path fill="url(#dust)" d="M0 0h960v324H0z"/>
+  <circle cx="795" cy="107" r="42" fill="#b6eaff" opacity=".22" filter="url(#blur)"/>
+  <path fill="#ecf9ff" d="M790 78a27 27 0 1 0 31 35 26 26 0 0 1-31-35"/>
+  <path fill="#777aa8" d="M0 347l90 14 148-67 44 28 16-3 69 36 52 14 69 44 53-33 58-15 96-64 61 20 62-7 98-48 44 14v260H0z"/>
+  <path fill="url(#ridge)" d="M0 237l74 31 59 47 35 8 97 61 36-6 117 49 25 3 95 44H0z"/>
+  <path fill="#434f81" d="M960 224l-88 41-30 23-43 3-22 26-68 16-42 28-33 7-91 49-49 13-30 20-91 28h587z"/>
+  <path fill="#293761" d="M960 292l-63 17-31 29-109 26-59 36-25-2-33 25-106 29-54 24h480z"/>
+  <path fill="#1f3860" d="M0 321l65 20 34 25 86 7 62 24 20-4 66 34 75 8 51 35-33 31H0z"/>
+  <path fill="url(#land)" d="M0 384q100 13 197 55l56 1 113 18 137 43 106-46 126-10 66-40 45-10 114-41v186H0z"/>
+  <path fill="#0a182e" d="M0 438l48 5 90 34 95 5 107 36 108 3 108-15 80-11 119-30 59-33 146-18v126H0z"/>
+</svg>

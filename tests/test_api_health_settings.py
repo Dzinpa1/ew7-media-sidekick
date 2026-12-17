@@ -145,11 +145,16 @@ def test_ui_shell_serves_locally_with_zero_external_cdns(tmp_path: Path) -> None
     css = css_resp.text
     js = js_resp.text
 
-    # Core 3-tab structure, badges, settings modal, theme toggle, and Tab 2 controls
+    # Core 4-tab structure, badges, settings modal, theme toggle, and Tab 2 controls
     assert "Lyrics Rescue" in html
-    assert "Video &amp; Audio Drop" in html
+    assert "Video &amp; Audio" in html
     assert "Setlist Prep" in html
-    assert "DEV MODE" in html
+    assert "DEV MODE" not in html + js
+    assert "Check folders" in js
+    assert "settings-pages" in html
+    assert "prefers-reduced-motion" in css
+    for filename in ("slide_config.json", "corrections.txt", "config.json", "vault.db"):
+        assert filename not in html + js
     assert "settings-modal" in html
     assert "badge-deno" in html
     assert 'id="btn-theme-toggle"' in html
@@ -170,7 +175,7 @@ def test_ui_shell_serves_locally_with_zero_external_cdns(tmp_path: Path) -> None
     assert 'id="btn-lyrics-export"' in html
     assert 'id="btn-lyrics-save"' in html
     assert 'id="btn-lyric-video-bridge"' in html
-    assert "Grab Lyric Video Instead" in html
+    assert "Find a lyric video" in html
     assert 'execCommand("copy")' in js
 
     # Tab 3 Setlist Prep controls and Settings yt-dlp Engine Updater
@@ -220,3 +225,17 @@ def test_no_hardcoded_personal_user_paths_in_app_or_static() -> None:
                 assert "C:\\Users\\HP" not in content
                 assert "C:/Users/HP" not in content
 
+
+
+def test_local_preview_and_ghanaian_font_assets(tmp_path: Path) -> None:
+    client, _mgr = _make_client(tmp_path, with_bins=True)
+    with client:
+        css = client.get("/static/styles.css").text
+        for subset in ("latin", "latin-ext"):
+            font = f"fonts/inter-{subset}-wght-normal.woff2"
+            assert font in css
+            assert client.get(f"/static/{font}").content.startswith(b"wOF2")
+        assert "horizon.svg" in css
+        scene = client.get("/static/horizon.svg")
+        assert scene.status_code == 200 and "<svg" in scene.text
+        assert "href=" not in scene.text and "<script" not in scene.text

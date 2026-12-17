@@ -23,6 +23,12 @@ SQLite checks WAL availability at startup and uses a five-second busy timeout. O
 
 Config writes use sibling temporary files and replacement. Malformed settings are backed up before recovery. Unsafe legacy export locations revert to the local default on load. Exports and media use a shared process lock around collision numbering and publication. Cross-volume delivery copies to a hidden-name .ew7tmp beside the target before publication. Windows uses a non-replacing rename. POSIX uses a hard link and unlinks the staged file. A competing writer causes a numbered retry. Each file publishes atomically. Multi-file deck delivery attempts rollback on I/O failure. A crash between file operations can still leave partial sets. A vault save and text export are separate operations.
 
+## Offline interface
+
+The browser loads plain HTML, CSS, JavaScript and SVG assets from the local server. The two bundled Inter variable font subsets come from `@fontsource-variable/inter` 5.3.2. Keep the SIL Open Font License in static/fonts alongside both WOFF2 files. No Node installation or font installation is required. The landscape in the lyrics preview is an illustration. Clipboard, text exports and PowerPoint generation remain independent of browser styling.
+
+The tab list switches to horizontal navigation below 1050 CSS pixels. The editor and slide preview stack below 836 pixels. Settings sections share one form. The server enforces booth-only changes even if client controls are bypassed.
+
 ## API map
 
 All paths below start with /api. JSON is the default. Multipart endpoints expect a file field. Use the local schema for optional fields and response types. Browser requests are same-origin. Static docs UIs that require a CDN are disabled.
@@ -65,4 +71,4 @@ set "BOOTH_PYTHON=%CD%\.venv\Scripts\python.exe"
 py scripts\check_booth.py
 ```
 
-The browser run uses a disposable data directory, disables HTTP caching and blocks requests outside its temporary loopback server. Check the [deployment guide](DEPLOYMENT_GUIDE.md) for the Windows hardware rehearsal. A green test run alone cannot confirm driver, network, antivirus or live EasyWorship behavior.
+The browser run uses a disposable data directory, disables HTTP caching and blocks requests outside its temporary loopback server. It exercises dark and light themes, all four tabs, help, all three settings categories, enlarged lyrics, clipboard, vault lookup, setlist review and offline deck generation. Check the [deployment guide](DEPLOYMENT_GUIDE.md) for the Windows hardware rehearsal. A green test run alone cannot confirm driver, network, antivirus or live EasyWorship behavior.

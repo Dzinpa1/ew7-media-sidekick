@@ -40,6 +40,13 @@ def _create_fake_project(root: Path, *, omit_binary: str | None = None, omit_pkg
     (root / "static" / "app.js").write_text("console.log('ok');", encoding="utf-8")
     (root / "static" / "sidekick.ico").write_bytes(b"\x00\x00\x01\x00stub-ico")
 
+    (root / "static" / "fonts").mkdir()
+    for filename in (
+        "horizon.svg", "favicon.svg", "fonts/Inter-LICENSE.txt",
+        "fonts/inter-latin-wght-normal.woff2", "fonts/inter-latin-ext-wght-normal.woff2",
+    ):
+        (root / "static" / filename).write_bytes(b"mock asset")
+
     # Launchers & booth docs
     (root / "start_sidekick.bat").write_text("@echo off\n", encoding="utf-8")
     (root / "start_sidekick_console.bat").write_text("@echo off\n", encoding="utf-8")
@@ -173,6 +180,16 @@ def test_portable_bundle_includes_required_and_excludes_dev_artifacts(tmp_path: 
     for rel in FORBIDDEN_BUNDLE_PATHS:
         assert not (out / rel).exists()
     assert list(out.rglob("__pycache__")) == []
+
+
+@pytest.mark.parametrize("asset", ["horizon.svg", "fonts/inter-latin-ext-wght-normal.woff2", "fonts/Inter-LICENSE.txt"])
+def test_packaging_requires_offline_design_assets(tmp_path: Path, asset: str) -> None:
+    project = tmp_path / "project"
+    _create_fake_project(project)
+    (project / "static" / asset).unlink()
+    embed = _create_stub_embed_zip(tmp_path / "embed.zip")
+    with pytest.raises(PackagingError, match="missing or empty file"):
+        build_portable_bundle(project, tmp_path / "bundle", embed_zip=embed)
 
 
 def test_packaging_fails_loudly_on_missing_binary_or_dependency(tmp_path: Path) -> None:

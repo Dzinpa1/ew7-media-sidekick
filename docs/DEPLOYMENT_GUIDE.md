@@ -20,13 +20,13 @@ A clean release includes a portable Python runtime (`python.exe` + `pythonw.exe`
 
 1. Copy the complete clean folder to a writable local path, for example `C:\Church Media\EW7-Sidekick`. Avoid shared, synced and read-only folders. Use a short path to leave space for generated filenames.
 2. Run `create_desktop_shortcut.bat` once to place a dedicated **EW7 Media Sidekick** icon on the Desktop, then launch it (or run `start_sidekick.bat`) as the ordinary booth user. Sidekick starts silently in the Windows system tray (no visible Command Prompt) and opens [the local page](http://127.0.0.1:8000) automatically once the local server is ready. Optionally right-click the tray icon and enable **Start with Windows** so Sidekick starts quietly in the tray when Windows boots. Use `start_sidekick_console.bat` only if you want a live diagnostic console window.
-3. Find the active EasyWorship profile’s Resources directory. In Settings enter its existing subfolders ending in `Resources\Videos` and `Resources\Audio`. Check both active paths and tool status. Keep exports at `./data/exports` or another dedicated relative folder inside data.
+3. Find the active EasyWorship profile’s Resources directory. In **Settings → Folders** enter its existing subfolders ending in `Resources\Videos` and `Resources\Audio`. Check both active paths. Open **Media tools** to check tool status. Keep exports at `./data/exports` or another dedicated relative folder inside data.
 4. With internet available, prepare a short permitted video and MP3. Check playback and sound in EasyWorship. Disconnect internet, hard reload with Ctrl + Shift + R and confirm search, Twi paste, setlist and PowerPoint generation. Verify the actual projected output.
 5. Keep the working installation and a separate backup through the next rehearsal. Do not switch releases during a service.
 
 ## Optional phone and tablet access
 
-Enable LAN in Settings on the booth PC only on a trusted isolated private network. Exit Sidekick from the system tray and start it again. Allow the firewall exception on the private network only. View the booth PC's LAN URL and current session login (`booth` + temporary password) on the booth PC inside **Settings** or via the tray menu **Show LAN Login...**. It changes on restart. The browser may cache an old login. Close the private browsing session or sign in again.
+Enable phone access in **Settings → Preferences** on the booth PC only on a trusted isolated private network. Exit Sidekick from the system tray and start it again. Allow the firewall exception on the private network only. View the booth PC's LAN URL and current session login (`booth` + temporary password) on the booth PC inside **Settings → Preferences** or via the tray menu **Show LAN Login...**. It changes on restart. The browser may cache an old login. Close the private browsing session or sign in again.
 
 HTTP is unencrypted. Paired operators can read and save songs, change slide defaults and trigger jobs. Keep credentials and the console private. Never expose the port to the internet or public Wi-Fi. Disable LAN and restart when finished.
 
@@ -53,10 +53,10 @@ The updater stages and verifies files beside the installation before replacing c
 | --- | --- |
 | Desktop shortcut missing or outdated | Run `create_desktop_shortcut.bat` from the current installation as the booth user. Windows supplies the Desktop location, including OneDrive or a redirected folder. If it is unavailable, use `start_sidekick.bat` directly and retry when the folder is writable. Keep OneDrive settings unchanged. Recreate the shortcut after moving the installation or changing drives. |
 | Browser cannot connect | Check the system tray icon, `data\sidekick.log`, or run `start_sidekick_console.bat` to inspect startup errors or port 8000 conflicts. |
-| DEV MODE or missing media | Verify both folder names and write permissions. Inspect the displayed fallback paths. Files already saved there stay there. |
+| Check folders or missing media | Verify both folder names and write permissions. Inspect the displayed fallback paths. Files already saved there stay there. |
 | Media update could not restore the previous version | Stop Sidekick. Preserve the named recovery copy in the bin folder. Restore the media tool from a verified release or the known working backup, then confirm its version in Settings before the next download. |
 | Media tools missing | Check the four executables and any antivirus quarantine. Restore from a trusted release. |
-| Online search or download fails | Confirm internet access and a public link. Between services try Settings → Update yt-dlp Engine when idle. HTTP 409 means another job or update is running. |
+| Online search or download fails | Confirm internet access and a public link. Between services try **Settings → Media tools → Update downloader** when idle. HTTP 409 means another job or update is running. |
 | Vault unavailable or export fails | Check free space and local write permissions. Close duplicate instances and open decks. Preserve the entire data folder before recovery. |
 | Missing KJV text or blank PDF | Check the reference and verse range. Paste text from scanned documents manually. Select the default template if a custom one fails. |
 | USB verification fails | Recopy the untouched release. A launch can populate data and generate caches. Never clear a working installation to pass verification. |

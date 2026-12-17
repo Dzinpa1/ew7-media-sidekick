@@ -1,720 +1,1391 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en" data-theme="dark">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>EasyWorship 7 Media Sidekick</title>
-  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
-  <link rel="stylesheet" href="/static/styles.css" />
-</head>
-<body>
-  <div class="app-shell">
-    <!-- Top Booth Header -->
-    <header class="booth-header">
-      <div class="brand">
-        <div class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="2" y="3" width="20" height="14" rx="2"></rect>
-            <path d="M8 21h8"></path>
-            <path d="M12 17v4"></path>
-            <polygon points="10 7 15 10 10 13 10 7" fill="currentColor" stroke="none"></polygon>
-          </svg>
-        </div>
-        <div class="brand-text">
-          <h1>Sidekick</h1>
-          <span class="brand-subtitle">EasyWorship 7</span>
-        </div>
-      </div>
-
-    <nav class="tab-nav" role="tablist" aria-label="Sidekick Modules">
-      <button type="button" class="tab-btn active" role="tab" id="tab-btn-lyrics" aria-selected="true" aria-controls="panel-lyrics" data-tab="lyrics">
-        <svg viewBox="0 0 24 24" aria-hidden="true" width="19" height="19" stroke-width="1.8" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17V5l11-2v12M9 8l11-2M9 17a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0M20 15a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0"/></svg><span class="wide">Lyrics Rescue</span><span class="compact">Lyrics</span>
-      </button>
-      <button type="button" class="tab-btn" role="tab" id="tab-btn-media" aria-selected="false" aria-controls="panel-media" data-tab="media">
-        <svg viewBox="0 0 24 24" aria-hidden="true" width="19" height="19" stroke-width="1.8" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18v14H3zM10 9l5 3-5 3z"/></svg><span class="wide">Video &amp; Audio Drop</span><span class="compact">Media</span>
-      </button>
-      <button type="button" class="tab-btn" role="tab" id="tab-btn-setlist" aria-selected="false" aria-controls="panel-setlist" data-tab="setlist">
-        <svg viewBox="0 0 24 24" aria-hidden="true" width="19" height="19" stroke-width="1.8" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M10 6h11M10 12h11M10 18h11M3 5l1.5 1.5L7 4M3 11l1.5 1.5L7 10M3 17l1.5 1.5L7 16"/></svg><span class="wide">Setlist Prep</span><span class="compact">Setlist</span>
-      </button>
-      <button type="button" class="tab-btn" role="tab" id="tab-btn-slides" aria-selected="false" aria-controls="panel-slides" data-tab="slides">
-        <svg viewBox="0 0 24 24" aria-hidden="true" width="19" height="19" stroke-width="1.8" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h20M4 4v12h16V4M12 16v5M8 21h8M8 8h8M8 12h5"/></svg><span class="wide">IPHC Slides</span><span class="compact">Slides</span>
-      </button>
-    </nav>
-
-      <div class="header-controls">
-          <span class="badge badge-dev hidden" id="badge-dev-mode" title="Configured EW7 folders not found; safely routing to ./data/dev_ew7/">
-            <span class="dot"></span>DEV MODE
-          </span>
-        <div class="header-actions">
-          <button type="button" id="btn-help" class="btn btn-ghost" aria-label="Booth help"><svg viewBox="0 0 24 24" aria-hidden="true" width="19" height="19" stroke-width="1.8" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 5 2.3c-1.2.8-2 1-2 2.7M12 17h.01"/></svg><span class="wide">Help</span></button>
-          <button type="button" class="btn btn-ghost" id="btn-theme-toggle" aria-pressed="false" title="Switch between Dark and Light theme">
-            <svg class="icon-sun hidden" id="icon-theme-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="5"></circle>
-              <line x1="12" y1="1" x2="12" y2="3"></line>
-              <line x1="12" y1="21" x2="12" y2="23"></line>
-              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
-              <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
-              <line x1="1" y1="12" x2="3" y2="12"></line>
-              <line x1="21" y1="12" x2="23" y2="12"></line>
-              <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
-              <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>EasyWorship 7 Media Sidekick</title>
+    <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <a class="skip" href="#workspace">Skip to workspace</a>
+    <div class="app-shell">
+      <!-- Workspace navigation -->
+      <header class="booth-header">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg
+              viewBox="0 0 24 24"
+              width="22"
+              height="22"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <rect x="2" y="3" width="20" height="14" rx="2"></rect>
+              <path d="M8 21h8"></path>
+              <path d="M12 17v4"></path>
+              <polygon points="10 7 15 10 10 13 10 7" fill="currentColor" stroke="none"></polygon>
             </svg>
-            <svg class="icon-moon" id="icon-theme-moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </div>
+          <div class="brand-text">
+            <h1>Sidekick</h1>
+            <span class="brand-subtitle">EasyWorship 7</span>
+          </div>
+        </div>
+
+        <span class="nav-caption">Workspace</span>
+        <nav class="tab-nav" role="tablist" aria-label="Service preparation">
+          <button
+            type="button"
+            class="tab-btn active"
+            role="tab"
+            id="tab-btn-lyrics"
+            aria-selected="true"
+            aria-controls="panel-lyrics"
+            data-tab="lyrics"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              width="19"
+              height="19"
+              stroke-width="1.8"
+              stroke="currentColor"
+              fill="none"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M9 17V5l11-2v12M9 8l11-2M9 17a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0M20 15a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0" />
             </svg>
-            <span id="theme-toggle-label">Light</span>
+            <span class="wide">Lyrics Rescue</span>
+            <span class="compact">Lyrics</span>
           </button>
-          <button type="button" class="btn btn-secondary" id="btn-open-settings" aria-label="Settings">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="3"></circle>
-              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          <button type="button" class="tab-btn" role="tab" id="tab-btn-media" aria-selected="false" aria-controls="panel-media" data-tab="media">
+            <svg
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              width="19"
+              height="19"
+              stroke-width="1.8"
+              stroke="currentColor"
+              fill="none"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M3 5h18v14H3zM10 9l5 3-5 3z" />
             </svg>
-            <span class="wide">Settings</span>
+            <span class="wide">Video &amp; Audio</span>
+            <span class="compact">Media</span>
           </button>
+          <button
+            type="button"
+            class="tab-btn"
+            role="tab"
+            id="tab-btn-setlist"
+            aria-selected="false"
+            aria-controls="panel-setlist"
+            data-tab="setlist"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              width="19"
+              height="19"
+              stroke-width="1.8"
+              stroke="currentColor"
+              fill="none"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M10 6h11M10 12h11M10 18h11M3 5l1.5 1.5L7 4M3 11l1.5 1.5L7 10M3 17l1.5 1.5L7 16" />
+            </svg>
+            <span class="wide">Setlist Prep</span>
+            <span class="compact">Setlist</span>
+          </button>
+          <button
+            type="button"
+            class="tab-btn"
+            role="tab"
+            id="tab-btn-slides"
+            aria-selected="false"
+            aria-controls="panel-slides"
+            data-tab="slides"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              width="19"
+              height="19"
+              stroke-width="1.8"
+              stroke="currentColor"
+              fill="none"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M2 4h20M4 4v12h16V4M12 16v5M8 21h8M8 8h8M8 12h5" />
+            </svg>
+            <span class="wide">IPHC Slides</span>
+            <span class="compact">Slides</span>
+          </button>
+        </nav>
+
+        <div class="header-controls">
+          <button type="button" class="connection" id="folder-status" title="Check media folders in Settings">
+            <span class="badge" id="badge-dev-mode">
+              <span class="dot"></span>
+              Checking folders
+            </span>
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              width="18"
+              height="18"
+              stroke="currentColor"
+              stroke-width="1.8"
+              fill="none"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M9 6l6 6-6 6" />
+            </svg>
+          </button>
+          <div class="header-actions">
+            <button type="button" title="Booth help" id="btn-help" class="btn btn-ghost" aria-label="Booth help">
+              <svg
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                width="19"
+                height="19"
+                stroke-width="1.8"
+                stroke="currentColor"
+                fill="none"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 5 2.3c-1.2.8-2 1-2 2.7M12 17h.01" />
+              </svg>
+              <span class="wide">Booth help</span>
+            </button>
+            <button type="button" class="btn btn-ghost" id="btn-theme-toggle" title="Switch theme">
+              <svg
+                class="icon-sun hidden"
+                id="icon-theme-sun"
+                viewBox="0 0 24 24"
+                width="16"
+                height="16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="5"></circle>
+                <line x1="12" y1="1" x2="12" y2="3"></line>
+                <line x1="12" y1="21" x2="12" y2="23"></line>
+                <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+                <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+                <line x1="1" y1="12" x2="3" y2="12"></line>
+                <line x1="21" y1="12" x2="23" y2="12"></line>
+                <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+                <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+              </svg>
+              <svg
+                class="icon-moon"
+                id="icon-theme-moon"
+                viewBox="0 0 24 24"
+                width="16"
+                height="16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+              </svg>
+              <span id="theme-toggle-label">Light mode</span>
+            </button>
+            <button type="button" class="btn btn-secondary" title="Settings" id="btn-open-settings" aria-label="Settings">
+              <svg
+                viewBox="0 0 24 24"
+                width="16"
+                height="16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="3"></circle>
+                <path
+                  d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
+                ></path>
+              </svg>
+              <span class="wide">Settings</span>
+            </button>
+          </div>
         </div>
-      </div>
-    </header>
+      </header>
 
-    <!-- Tab Panels -->
-    <main class="workspace">
-      <!-- Tab 1: Lyrics Rescue -->
-      <section class="tab-panel active" id="panel-lyrics" role="tabpanel" aria-labelledby="tab-btn-lyrics">
-        <div class="panel-header"><div><h2>Lyrics Rescue</h2><p class="panel-desc">Find a saved song or paste lyrics to prepare slides.</p></div><span class="context-label">Offline vault</span></div>
-
-        <!-- Search & Vault Bar -->
-        <div class="shell-card">
-          <form id="lyrics-search-form" class="lyrics-search-form" novalidate>
-            <div class="shell-row">
-              <input
-                type="text"
-                class="input"
-                id="lyrics-query-input" aria-label="Search lyrics" maxlength="240"
-                placeholder="Title, artist or chorus…"
-                autocomplete="off"
-                required
-              />
-              <button type="submit" class="btn btn-primary" id="btn-lyrics-search">Search vault</button>
-              <button type="button" class="btn btn-ghost" id="search-online">Search online</button>
-              <button type="button" class="btn btn-secondary" id="btn-lyrics-vault">Browse Vault (0)</button>
+      <!-- Tab Panels -->
+      <main class="workspace" id="workspace" tabindex="-1">
+        <!-- Tab 1: Lyrics Rescue -->
+        <section class="tab-panel active" id="panel-lyrics" role="tabpanel" aria-labelledby="tab-btn-lyrics">
+          <div class="panel-header">
+            <div>
+              <h2>Lyrics Rescue</h2>
+              <p class="panel-desc">Find a saved song or turn pasted lyrics into slides.</p>
             </div>
-          </form>
-
-          <div class="form-feedback hidden" id="lyrics-warning" role="status"></div>
-          <div class="form-feedback hidden" id="lyrics-error" role="alert"></div>
-
-          <!-- Zero-Result Emergency Bridge -->
-          <div class="emergency-bridge hidden" id="lyrics-empty-bridge">
-            <div class="emergency-bridge-text">
-              <strong>No lyrics found for <span id="lyrics-empty-query"></span></strong>
-              <p id="lyrics-empty-hint">Search online lyrics or jump straight to Video &amp; Audio Drop for a lyric video.</p>
-            </div>
-            <div class="emergency-bridge-actions">
-              <button type="button" class="btn btn-secondary hidden" id="btn-lyrics-empty-online">
-                Search Online Lyrics
+            <div class="title-actions">
+              <button type="button" class="btn btn-secondary" id="btn-lyrics-vault">
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  width="18"
+                  height="18"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  fill="none"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M3 4v16M8 4v16M13 5l5-1 4 15-5 1z" />
+                </svg>
+                Browse vault
+                <span id="vault-total" class="count">…</span>
               </button>
-              <button type="button" class="btn btn-warning" id="btn-lyric-video-bridge">
-                Grab Lyric Video Instead
+              <button type="button" class="btn btn-secondary" id="btn-lyrics-clear">
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  width="18"
+                  height="18"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  fill="none"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+                New song
               </button>
             </div>
           </div>
 
-          <!-- Clickable Search / Vault Results -->
-          <div class="lyrics-results-wrap hidden" id="lyrics-results-section">
-            <div class="results-header">
-              <h3 id="lyrics-results-heading">Search Results</h3>
-              <span class="results-count" id="lyrics-results-count">0 matches</span>
-            </div>
-            <div class="lyrics-results-list" id="lyrics-results-list"></div>
-          </div>
-        </div>
-
-        <!-- Projection Hygiene Controls + Split-Pane Editor -->
-        <div class="shell-card lyrics-editor-shell">
-          <div class="lyrics-hygiene-bar" aria-label="Projection Hygiene Controls">
-            <label class="hygiene-toggle">
-              <input type="checkbox" id="lyrics-strip-headers" checked />
-              <span>Hide section labels</span>
-            </label>
-
-            <div class="hygiene-radio-group" role="radiogroup" aria-label="Slide Grouping">
-              <span class="hygiene-label">Lines per slide</span>
-              <label class="radio-pill">
-                <input type="radio" name="lyrics_slide_lines" id="lyrics-slide-lines-2" value="2" checked />
-                <span>2</span>
-              </label>
-              <label class="radio-pill">
-                <input type="radio" name="lyrics_slide_lines" id="lyrics-slide-lines-4" value="4" />
-                <span>4</span>
-              </label>
-            </div>
-
-            <label class="hygiene-toggle">
-              <input type="checkbox" id="lyrics-clean-caps" checked />
-              <span>Clean capitals &amp; punctuation</span>
-            </label>
-
-            <label class="hygiene-toggle">
-              <input type="checkbox" id="lyrics-ascii-fallback" />
-              <span>Simplify ɛ, ɔ, ŋ</span>
-            </label>
-          </div>
-
-          <div class="lyrics-split-grid">
-            <!-- Left Pane: Editable Song & Raw Lyrics -->
-            <div class="lyrics-pane">
-              <div class="pane-header">
-                <h3>Song editor</h3>
-                <button type="button" class="btn btn-ghost btn-sm" id="btn-lyrics-clear">New song</button>
+          <!-- Search & Vault Bar -->
+          <div class="shell-card">
+            <form id="lyrics-search-form" class="lyrics-search-form" novalidate>
+              <div class="shell-row">
+                <div class="query">
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    width="18"
+                    height="18"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    fill="none"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M17 17l4.5 4.5M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0" />
+                  </svg>
+                  <input
+                    type="search"
+                    class="input"
+                    id="lyrics-query-input"
+                    aria-keyshortcuts="/"
+                    aria-label="Search lyrics"
+                    maxlength="240"
+                    placeholder="Search by title, artist or chorus…"
+                    autocomplete="off"
+                    required
+                  />
+                  <kbd>/</kbd>
+                </div>
+                <button type="submit" class="btn btn-primary" id="btn-lyrics-search">Search vault</button>
+                <button type="button" class="btn btn-secondary" id="search-online">
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    width="18"
+                    height="18"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    fill="none"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2c-6 5-6 15 0 20 6-5 6-15 0-20" />
+                  </svg>
+                  <span>Search online</span>
+                </button>
               </div>
-
-              <div class="lyrics-meta-grid">
-                <label class="field">
-                  <span>Song title</span>
-                  <input type="text" class="input" id="lyrics-title" placeholder="e.g. M&#x025B;kra Hyira Awurade" autocomplete="off" />
-                </label>
-                <label class="field">
-                  <span>Artist or choir</span>
-                  <input type="text" class="input" id="lyrics-artist" placeholder="Optional" autocomplete="off" />
-                </label>
-                <label class="field">
-                  <span>Language</span>
-                  <select class="input" id="lyrics-language">
-                    <option value="en">English</option>
-                    <option value="tw">Twi</option>
-                    <option value="ga">Ga</option>
-                    <option value="ee">Ewe</option>
-                    <option value="other">Other</option>
-                  </select>
-                </label>
-              </div>
-
-              <div class="field lyrics-textarea-field">
-                <div class="character-row"><label for="lyrics-raw">Lyrics</label><div id="letters" role="group" aria-label="Insert a Ghanaian letter"><button type="button" aria-label="Insert ɛ">ɛ</button><button type="button" aria-label="Insert ɔ">ɔ</button><button type="button" aria-label="Insert ŋ">ŋ</button><button type="button" aria-label="Insert Ɛ">Ɛ</button><button type="button" aria-label="Insert Ɔ">Ɔ</button><button type="button" aria-label="Insert Ŋ">Ŋ</button></div></div>
-                <textarea
-                  class="input lyrics-textarea"
-                  id="lyrics-raw"
-                  rows="9" maxlength="60000"
-                  placeholder="Paste lyrics here. Leave a blank line between verses."
-                ></textarea>
-              </div>
-            </div>
-
-            <!-- Right Pane: Live Slide preview -->
-            <div class="lyrics-pane">
-              <div class="pane-header">
-                <h3>Slide preview</h3>
-                <span class="slice-pill" id="lyrics-slide-count">0 slides</span>
-              </div>
-
-              <div class="slides-preview-box" id="lyrics-preview-slides" aria-live="polite">
-                <div class="slides-empty">Your slides will appear here as you type.</div>
-              </div>
-
-              <div class="lyrics-actions-bar">
-                <button type="button" class="btn btn-primary" id="btn-lyrics-copy" title="Ctrl + Enter"><svg viewBox="0 0 24 24" aria-hidden="true" width="19" height="19" stroke-width="1.8" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M8 8h12v13H8zM16 5V3H4v13h1"/></svg>Copy for EasyWorship</button>
-                <button type="button" class="btn btn-secondary" id="btn-lyrics-export">Export .txt</button>
-                <button type="button" class="btn btn-ghost" id="btn-lyrics-save">Save to Vault</button>
-              </div>
-
-              <div class="form-feedback hidden" id="lyrics-action-feedback" role="status"></div>
-            </div>
-          </div>
-
-
-        </div>
-      </section>
-
-      <!-- Tab 2: Video & Audio Drop -->
-      <section class="tab-panel" id="panel-media" role="tabpanel" aria-labelledby="tab-btn-media" hidden>
-        <div class="panel-header"><div><h2>Video &amp; audio</h2><p class="panel-desc">Search YouTube or inspect a link, then choose a format and trim range.</p></div><span class="context-label">Internet required</span></div>
-
-        <div id="media-readiness" role="status"></div>
-        <!-- Dual Search / URL Input + Preset Controls -->
-        <div class="shell-card">
-          <form id="media-search-form" class="media-search-form" novalidate>
-            <div class="shell-row">
-              <input
-                type="text"
-                class="input"
-                id="media-query-input" aria-label="YouTube search or media URL"
-                placeholder="Search YouTube or paste a link…"
-                autocomplete="off"
-                required
-              />
-              <button type="submit" class="btn btn-primary" id="btn-media-lookup">Search YouTube</button>
-            </div>
-            <div class="media-mode-row">
-              <span class="mode-pill" id="media-input-mode">Search Mode &#x2022; Top 5 YouTube results</span>
-              <span class="mode-hint">Tip: Pasting a direct link switches automatically to URL Inspect.</span>
-            </div>
-          </form>
-
-          <!-- Preset, Trim & Audio Level Controls -->
-          <div class="media-controls-grid">
-            <label class="field">
-              <span>Output Preset</span>
-              <select class="input" id="media-preset">
-                <option value="720p">720p Live Rescue (MP4 &#x2022; H.264/AAC)</option>
-                <option value="1080p">1080p Prep (MP4 &#x2022; H.264/AAC)</option>
-                <option value="mp3">Audio Only (MP3 &#x2022; Resources\Audio)</option>
-              </select>
-            </label>
-
-            <label class="field">
-              <span>Trim Start (optional)</span>
-              <input type="text" class="input" id="media-start" placeholder="MM:SS (e.g. 00:15)" autocomplete="off" />
-            </label>
-
-            <label class="field">
-              <span>Trim End (optional)</span>
-              <input type="text" class="input" id="media-end" placeholder="MM:SS (e.g. 04:30)" autocomplete="off" />
-            </label>
-
-            <div class="field field-checkbox">
-              <span>Audio Leveling</span>
-              <label class="inline-toggle">
-                <input type="checkbox" id="media-loudnorm" checked />
-                <span>Level Audio (<code>loudnorm</code>)</span>
-              </label>
-            </div>
-          </div>
-
-
-
-    <section class="routing-strip" aria-label="Active EasyWorship output folders">
-      <div class="routing-item">
-        <span class="routing-label">Active Videos Folder:</span>
-        <code class="routing-path" id="strip-videos-dir">Loading...</code>
-      </div>
-      <div class="routing-item">
-        <span class="routing-label">Active Audio Folder:</span>
-        <code class="routing-path" id="strip-audio-dir">Loading...</code>
-      </div>
-    </section>
-
-          <div class="form-feedback hidden" id="media-error" role="alert"></div>
-        </div>
-
-        <!-- Live SSE Progress Card -->
-        <div class="shell-card progress-card hidden" id="media-progress-card" aria-live="polite">
-          <div class="progress-header">
-            <div>
-              <span class="progress-status" id="media-progress-status">Searching...</span>
-              <div class="progress-subtitle" id="media-progress-title">Preparing media job...</div>
-            </div>
-            <div class="progress-metrics">
-              <span id="media-progress-percent">0%</span>
-              <span class="progress-speed" id="media-progress-speed"></span>
-            </div>
-          </div>
-          <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="media-progress-track">
-            <div class="progress-fill" id="media-progress-fill"></div>
-          </div>
-          <div class="progress-result hidden" id="media-progress-result"></div>
-          <button type="button" class="btn btn-secondary btn-sm hidden" id="cancel-media">Cancel download</button>
-        </div>
-
-        <!-- Selected / Inspected Media Preview -->
-        <div class="shell-card selected-media-card hidden" id="media-selected-card">
-          <div class="selected-media-layout">
-            <div class="media-thumb-wrap selected-thumb">
-              <img id="selected-media-thumb" alt="Selected media thumbnail" class="media-thumb hidden" />
-              <div class="thumb-fallback" id="selected-media-thumb-fallback" aria-hidden="true">MEDIA</div>
-              <span class="duration-tag" id="selected-media-duration">--:--</span>
-            </div>
-            <div class="selected-media-info">
-              <span class="selected-eyebrow">Ready to Drop</span>
-              <h3 id="selected-media-title">-</h3>
-              <p class="media-meta" id="selected-media-channel"></p>
-              <p class="media-filename-preview">Filename: <code id="selected-media-filename">-</code></p>
-              <div class="selected-media-actions">
-                <button type="button" class="btn btn-primary" id="btn-media-drop">Drop to EasyWorship</button>
-                <button type="button" class="btn btn-ghost" id="btn-media-clear">Clear Selection</button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Top 5 YouTube Search Results -->
-        <section class="shell-card hidden" id="media-results-section" aria-label="YouTube search results">
-          <div class="results-header">
-            <h3>Search Results</h3>
-            <span class="results-count" id="media-results-count">0 results</span>
-          </div>
-          <div class="results-grid" id="media-results-grid"></div>
-        </section>
-      </section>
-
-      <!-- Tab 3: Setlist Prep -->
-      <section class="tab-panel" id="panel-setlist" role="tabpanel" aria-labelledby="tab-btn-setlist" hidden>
-        <div class="panel-header"><div><h2>Setlist prep</h2><p class="panel-desc">Review the message before preparing songs and media in order.</p></div><span class="context-label">WhatsApp</span></div>
-
-        <!-- Step 1: Paste Raw WhatsApp Message -->
-        <div class="shell-card">
-          <div class="pane-header">
-            <h3>1. Paste your WhatsApp message</h3>
-            <button type="button" class="btn btn-ghost btn-sm" id="btn-setlist-clear">Clear</button>
-          </div>
-          <textarea
-            class="input setlist-textarea"
-            id="setlist-raw" aria-label="WhatsApp setlist" maxlength="24000"
-            rows="7"
-            placeholder="Paste a WhatsApp message with timestamps, song titles (English, Twi, Ga, Ewe), and YouTube/media links..."
-          ></textarea>
-          <div class="setlist-parse-actions">
-            <button type="button" class="btn btn-primary" id="btn-setlist-parse">Review setlist</button>
-            <span class="mode-hint">This step checks the vault on this PC.</span>
-          </div>
-          <div class="form-feedback hidden" id="setlist-error" role="alert"></div>
-        </div>
-
-        <!-- Step 2: Mandatory Confirmation Checklist & Batch Runner -->
-        <div class="shell-card hidden" id="setlist-checklist-card">
-          <div class="setlist-checklist-header">
-            <div>
-              <h3>2. Review the checklist</h3>
-              <span class="results-count" id="setlist-summary">0 items</span>
-            </div>
-            <div class="setlist-toolbar"><label class="hygiene-toggle"><input type="checkbox" id="vault-only" checked/>Vault only</label>
-              <button type="button" class="btn btn-ghost btn-sm" id="btn-setlist-select-all">Select All</button>
-              <button type="button" class="btn btn-ghost btn-sm" id="btn-setlist-deselect-all">Deselect All</button>
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-setlist-add-row">+ Add Item</button>
-            </div>
-          </div>
-
-          <div class="setlist-rows" id="setlist-checklist-rows"></div>
-
-          <!-- Overall Batch Progress -->
-          <div class="setlist-batch-progress hidden" id="setlist-batch-progress" aria-live="polite">
-            <div class="progress-header">
-              <span class="progress-status" id="setlist-batch-status">Running batch...</span>
-              <span class="progress-metrics" id="setlist-batch-counts">0 / 0</span>
-            </div>
-            <div class="progress-track">
-              <div class="progress-fill" id="setlist-progress-fill"></div>
-            </div>
-            <button type="button" class="btn btn-secondary btn-sm hidden" id="cancel-setlist">Stop after current item</button>
-          </div>
-
-          <div class="setlist-run-footer">
-            <button type="button" class="btn btn-primary" id="btn-setlist-run">Run Prep Batch</button>
-            <span class="mode-hint" id="setlist-run-hint">Online prep can search for missing titles and download checked media.</span>
-          </div>
-        </div>
-      </section>
-
-      <!-- Tab 4: IPHC Order-of-Service Slide Generator (V1.1) -->
-      <section class="tab-panel" id="panel-slides" role="tabpanel" aria-labelledby="tab-btn-slides" hidden>
-        <div class="panel-header"><div><h2>IPHC slides</h2><p class="panel-desc">Turn a bulletin into PowerPoint slides with offline KJV verses.</p></div><span class="context-label">Order of service</span></div>
-
-        <!-- Step 1: Bulletin Input & Template Selector -->
-        <div class="shell-card">
-          <div class="pane-header">
-            <h3>1. Order of Service &amp; Template</h3>
-            <div class="slides-toolbar">
-              <input type="file" id="slides-pdf-file" accept=".pdf" class="hidden" />
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-slides-upload-pdf">Upload Bulletin PDF</button>
-              <button type="button" class="btn btn-ghost btn-sm" id="btn-slides-sample">Load Sample</button>
-              <button type="button" class="btn btn-ghost btn-sm" id="btn-slides-clear">Clear</button>
-            </div>
-          </div>
-
-          <div class="slides-top-grid">
-            <label class="field">
-              <span>Deck Base Name</span>
-              <input type="text" class="input" id="slides-deck-name" name="slides_deck_name" value="IPHC_Sunday_Service" autocomplete="off" />
-            </label>
-
-            <label class="field">
-              <span>PowerPoint Template (<code>.pptx</code>)</span>
-              <div class="slides-template-row">
-                <select class="input" id="slides-template-select" name="slides_template_select"></select>
-                <input type="file" id="slides-template-file" accept=".pptx" class="hidden" />
-                <button type="button" class="btn btn-secondary btn-sm" id="btn-slides-upload-template">Upload .pptx</button>
-              </div>
-            </label>
-          </div>
-
-          <label class="field">
-            <span>Order-of-Service / Prayer Points &amp; Confessions Text</span>
-            <textarea
-              class="input slides-textarea"
-              id="slides-raw-text"
-              name="slides_raw_text"
-              rows="9"
-              placeholder="Upload a weekly bulletin PDF above, or paste SERMON OF THE WEEK, numbered prayer points with Bible refs like (Ps. 91:11-12), and CONFESSIONS FOR THE WEEK..."
-            ></textarea>
-          </label>
-
-          <div class="slides-actions-row">
-            <button type="button" class="btn btn-primary" id="btn-slides-preview">Preview slides</button>
-            <button type="button" class="btn btn-secondary" id="btn-slides-generate" disabled>Build PowerPoint</button>
-          </div>
-
-          <div class="form-feedback hidden" id="slides-feedback" role="status"></div>
-          <div class="slides-output-box hidden" id="slides-output-box" aria-live="polite"></div>
-        </div>
-
-        <!-- Step 2: Pre-Build Slide Preview & Actionable Warnings -->
-        <div class="shell-card hidden" id="slides-preview-card">
-          <div class="setlist-checklist-header">
-            <div>
-              <h3>2. Pre-Build Slide Preview</h3>
-              <span class="results-count" id="slides-preview-summary">0 slides</span>
-            </div>
-            <button type="button" class="btn btn-ghost btn-sm" id="btn-slides-recheck">Re-Check Edits</button>
-          </div>
-
-          <div class="slides-warnings-box hidden" id="slides-warnings-box" role="status"></div>
-          <div class="slides-preview-grid" id="slides-preview-grid"></div>
-        </div>
-
-        <!-- Step 3: Persistent Slide Config & corrections.txt -->
-        <details class="shell-card slides-settings-details" id="slides-settings-details">
-          <summary class="slides-details-summary">
-            <span>3. Slide Rules, Typography &amp; <code>corrections.txt</code></span>
-            <span class="results-count" id="slides-corrections-count">0 active rules</span>
-          </summary>
-
-          <div class="slides-config-split">
-            <!-- /data/slide_config.json -->
-            <form id="slide-config-form" class="lyrics-pane" novalidate>
-              <div class="pane-header">
-                <h3>Slide Config (<code>/data/slide_config.json</code>)</h3>
-                <button type="submit" class="btn btn-secondary btn-sm" id="btn-save-slide-config">Save Config</button>
-              </div>
-
-              <div class="slides-cfg-grid">
-                <label class="field">
-                  <span>Max Chars / Confession</span>
-                  <input type="number" class="input" id="slide-cfg-max-chars" name="max_chars_text" min="80" max="600" value="210" />
-                </label>
-                <label class="field">
-                  <span>Light Text Color</span>
-                  <input type="color" class="input input-color" id="slide-cfg-light" name="light_color" value="#FAF7F2" />
-                </label>
-                <label class="field">
-                  <span>Muted Text Color</span>
-                  <input type="color" class="input input-color" id="slide-cfg-muted" name="muted_color" value="#A8A29E" />
-                </label>
-                <label class="field">
-                  <span>Accent Override (optional)</span>
-                  <input type="text" class="input" id="slide-cfg-accent" name="accent_color_override" placeholder="Blank = template orange" />
-                </label>
-              </div>
-
-              <div class="slides-font-grid">
-                <label class="field">
-                  <span>Title Min / Max (pt)</span>
-                  <div class="font-pair">
-                    <input type="number" class="input" id="slide-cfg-title-min" name="title_font_min" min="16" max="72" value="34" />
-                    <input type="number" class="input" id="slide-cfg-title-max" name="title_font_max" min="16" max="96" value="54" />
-                  </div>
-                </label>
-                <label class="field">
-                  <span>Point Min / Max (pt)</span>
-                  <div class="font-pair">
-                    <input type="number" class="input" id="slide-cfg-point-min" name="point_font_min" min="14" max="60" value="26" />
-                    <input type="number" class="input" id="slide-cfg-point-max" name="point_font_max" min="14" max="72" value="36" />
-                  </div>
-                </label>
-                <label class="field">
-                  <span>Verse Min / Max (pt)</span>
-                  <div class="font-pair">
-                    <input type="number" class="input" id="slide-cfg-verse-min" name="verse_font_min" min="10" max="40" value="16" />
-                    <input type="number" class="input" id="slide-cfg-verse-max" name="verse_font_max" min="10" max="48" value="24" />
-                  </div>
-                </label>
-                <label class="field">
-                  <span>Confession Min / Max (pt)</span>
-                  <div class="font-pair">
-                    <input type="number" class="input" id="slide-cfg-conf-min" name="confession_font_min" min="14" max="60" value="26" />
-                    <input type="number" class="input" id="slide-cfg-conf-max" name="confession_font_max" min="14" max="72" value="36" />
-                  </div>
-                </label>
-              </div>
-
-              <label class="inline-toggle">
-                <input type="checkbox" id="slide-cfg-split-decks" name="split_decks" checked />
-                <span>Split output into separate <code>_Prayer_Points.pptx</code> &amp; <code>_Confessions.pptx</code> decks</span>
-              </label>
-
-              <div class="form-feedback hidden" id="slide-config-feedback" role="status"></div>
             </form>
 
-            <!-- /data/corrections.txt -->
-            <div class="lyrics-pane">
-              <div class="pane-header">
-                <h3>Corrections (<code>/data/corrections.txt</code>)</h3>
-                <button type="button" class="btn btn-secondary btn-sm" id="btn-save-corrections">Save Corrections</button>
+            <div class="form-feedback hidden" id="lyrics-warning" role="status"></div>
+            <div class="form-feedback hidden" id="lyrics-error" role="alert"></div>
+
+            <!-- Zero-Result Emergency Bridge -->
+            <div class="emergency-bridge hidden" id="lyrics-empty-bridge">
+              <div class="emergency-bridge-text">
+                <strong>
+                  No lyrics found for
+                  <span id="lyrics-empty-query"></span>
+                </strong>
+                <p id="lyrics-empty-hint">Search online lyrics or jump straight to Video &amp; Audio for a lyric video.</p>
               </div>
-              <label class="field lyrics-textarea-field">
-                <span>One rule per line: <code>wrong text =&gt; right text</code></span>
-                <textarea class="input slides-textarea" id="slides-corrections-text" name="corrections_text" rows="10"></textarea>
-              </label>
-              <div class="form-feedback hidden" id="slides-corrections-feedback" role="status"></div>
+              <div class="emergency-bridge-actions">
+                <button type="button" class="btn btn-secondary hidden" id="btn-lyrics-empty-online">Search online</button>
+                <button type="button" class="btn btn-warning" id="btn-lyric-video-bridge">Find a lyric video</button>
+              </div>
+            </div>
+
+            <!-- Clickable Search / Vault Results -->
+            <div class="lyrics-results-wrap hidden" id="lyrics-results-section">
+              <div class="results-header">
+                <h3 id="lyrics-results-heading">Search Results</h3>
+                <span class="results-count" id="lyrics-results-count">0 matches</span>
+              </div>
+              <div class="lyrics-results-list" id="lyrics-results-list"></div>
             </div>
           </div>
-        </details>
-      </section>
-    </main>
-  </div>
 
-  <!-- Settings Modal -->
-  <dialog class="modal-backdrop" id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
-    <div class="modal-card">
+          <!-- Projection Hygiene Controls + Split-Pane Editor -->
+          <div class="shell-card lyrics-editor-shell">
+            <div class="lyrics-split-grid">
+              <!-- Left Pane: Editable Song & Raw Lyrics -->
+              <div class="lyrics-pane">
+                <div class="pane-header">
+                  <h3>
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 24 24"
+                      width="18"
+                      height="18"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      fill="none"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <path d="M13 5H5q-2 0-2 2v12q0 2 2 2h12q2 0 2-2v-7M9 15l1-4 9-9 3 3-9 9z" />
+                    </svg>
+                    Song editor
+                  </h3>
+                  <button type="button" class="btn btn-ghost btn-sm" id="btn-lyrics-save">
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 24 24"
+                      width="18"
+                      height="18"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      fill="none"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <path d="M5 3h14v18l-7-4-7 4z" />
+                    </svg>
+                    Save to vault
+                  </button>
+                </div>
+
+                <div class="lyrics-meta-grid">
+                  <label class="field">
+                    <span>Song title</span>
+                    <input type="text" class="input" id="lyrics-title" maxlength="300" placeholder="Enter song title" autocomplete="off" />
+                  </label>
+                  <label class="field">
+                    <span>Artist or choir</span>
+                    <input type="text" class="input" id="lyrics-artist" placeholder="Optional" autocomplete="off" />
+                  </label>
+                  <label class="field">
+                    <span>Language</span>
+                    <select class="input" id="lyrics-language">
+                      <option value="en">English</option>
+                      <option value="tw">Twi</option>
+                      <option value="ga">Ga</option>
+                      <option value="ee">Ewe</option>
+                      <option value="other">Other</option>
+                    </select>
+                  </label>
+                </div>
+
+                <div class="field lyrics-textarea-field">
+                  <div class="character-row">
+                    <label for="lyrics-raw">Lyrics</label>
+                    <div id="letters" role="group" aria-label="Insert a Ghanaian letter">
+                      <button type="button" aria-label="Insert ɛ">ɛ</button>
+                      <button type="button" aria-label="Insert ɔ">ɔ</button>
+                      <button type="button" aria-label="Insert ŋ">ŋ</button>
+                      <button type="button" aria-label="Insert Ɛ">Ɛ</button>
+                      <button type="button" aria-label="Insert Ɔ">Ɔ</button>
+                      <button type="button" aria-label="Insert Ŋ">Ŋ</button>
+                    </div>
+                  </div>
+                  <textarea
+                    class="input lyrics-textarea"
+                    id="lyrics-raw"
+                    rows="9"
+                    maxlength="60000"
+                    placeholder="Paste or type lyrics here…"
+                  ></textarea>
+                  <p class="editor-hint">
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 24 24"
+                      width="18"
+                      height="18"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      fill="none"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <path d="M5 9V5h14v4M5 15v4h14v-4M3 12h18" />
+                    </svg>
+                    Leave a blank line between verses.
+                  </p>
+                </div>
+              </div>
+
+              <!-- Right Pane: Live Slide preview -->
+              <div class="lyrics-pane">
+                <div class="pane-header">
+                  <h3>
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 24 24"
+                      width="18"
+                      height="18"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      fill="none"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <path d="M3 4h18v13H3zM7 21h10M12 17v4" />
+                    </svg>
+                    Slide preview
+                  </h3>
+                  <span class="slice-pill" id="lyrics-slide-count" aria-live="polite">0 slides</span>
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-icon"
+                    id="expand-lyrics"
+                    aria-label="Expand slide preview"
+                    title="Expand slide preview"
+                    disabled
+                  >
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 24 24"
+                      width="18"
+                      height="18"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      fill="none"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <path d="M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5" />
+                    </svg>
+                  </button>
+                </div>
+
+                <div class="slides-preview-box" id="lyrics-preview-slides" role="region" aria-label="Lyrics preview" tabindex="0"></div>
+                <div class="lyrics-hygiene-bar" aria-label="Slide formatting">
+                  <label class="hygiene-toggle">
+                    <input type="checkbox" id="lyrics-strip-headers" checked />
+                    <span>Hide section labels</span>
+                  </label>
+
+                  <div class="hygiene-radio-group" role="radiogroup" aria-label="Slide Grouping">
+                    <span class="hygiene-label">Lines per slide</span>
+                    <label class="radio-pill">
+                      <input type="radio" name="lyrics_slide_lines" id="lyrics-slide-lines-2" value="2" checked />
+                      <span>2</span>
+                    </label>
+                    <label class="radio-pill">
+                      <input type="radio" name="lyrics_slide_lines" id="lyrics-slide-lines-4" value="4" />
+                      <span>4</span>
+                    </label>
+                  </div>
+
+                  <label class="hygiene-toggle" title="Tidy capital letters and punctuation">
+                    <input type="checkbox" id="lyrics-clean-caps" checked />
+                    <span>Clean up text</span>
+                  </label>
+
+                  <label class="hygiene-toggle">
+                    <input type="checkbox" id="lyrics-ascii-fallback" />
+                    <span>Simplify ɛ, ɔ, ŋ</span>
+                  </label>
+                </div>
+
+                <div class="lyrics-actions-bar">
+                  <button
+                    type="button"
+                    class="btn btn-primary"
+                    id="btn-lyrics-copy"
+                    aria-keyshortcuts="Control+Enter"
+                    title="Copy and save to vault (Ctrl + Enter)"
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      aria-hidden="true"
+                      width="19"
+                      height="19"
+                      stroke-width="1.8"
+                      stroke="currentColor"
+                      fill="none"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <path d="M8 8h12v13H8zM16 5V3H4v13h1" />
+                    </svg>
+                    Copy for EasyWorship
+                    <kbd>Ctrl + Enter</kbd>
+                  </button>
+                  <button type="button" class="btn btn-secondary" id="btn-lyrics-export">
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 24 24"
+                      width="18"
+                      height="18"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      fill="none"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" />
+                    </svg>
+                    Export .txt
+                  </button>
+                </div>
+
+                <div class="form-feedback hidden" id="lyrics-action-feedback" role="status"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Tab 2: Video & Audio Drop -->
+        <section class="tab-panel" id="panel-media" role="tabpanel" aria-labelledby="tab-btn-media" hidden>
+          <div class="panel-header">
+            <div>
+              <h2>Video &amp; Audio</h2>
+              <p class="panel-desc">Find a video or audio track to add to EasyWorship.</p>
+            </div>
+            <span class="context-label">Needs internet</span>
+          </div>
+
+          <button id="media-readiness" type="button" class="notice" hidden></button>
+          <!-- Dual Search / URL Input + Preset Controls -->
+          <div class="shell-card">
+            <h3>
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                width="18"
+                height="18"
+                stroke="currentColor"
+                stroke-width="1.8"
+                fill="none"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M17 17l4.5 4.5M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0" />
+              </svg>
+              Find media
+            </h3>
+            <form id="media-search-form" class="media-search-form" novalidate>
+              <div class="shell-row">
+                <input
+                  type="text"
+                  class="input"
+                  id="media-query-input"
+                  aria-label="YouTube search or media URL"
+                  placeholder="Search YouTube or paste a link…"
+                  autocomplete="off"
+                  required
+                />
+                <button type="submit" class="btn btn-primary" id="btn-media-lookup">Search YouTube</button>
+              </div>
+              <div class="media-mode-row">
+                <span class="mode-pill" id="media-input-mode">Leave both times blank to keep the whole track.</span>
+              </div>
+            </form>
+
+            <!-- Preset, Trim & Audio Level Controls -->
+            <div class="media-controls-grid">
+              <label class="field">
+                <span>Save as</span>
+                <select class="input" id="media-preset">
+                  <option value="720p">720p video · MP4</option>
+                  <option value="1080p">1080p video · MP4</option>
+                  <option value="mp3">Audio only · MP3</option>
+                </select>
+              </label>
+
+              <label class="field">
+                <span>Start time</span>
+                <input type="text" class="input" id="media-start" placeholder="mm:ss" autocomplete="off" />
+              </label>
+
+              <label class="field">
+                <span>End time</span>
+                <input type="text" class="input" id="media-end" placeholder="mm:ss" autocomplete="off" />
+              </label>
+
+              <div class="field field-checkbox">
+                <span>Volume</span>
+                <label class="inline-toggle">
+                  <input type="checkbox" id="media-loudnorm" checked />
+                  <span>Balance audio</span>
+                </label>
+              </div>
+            </div>
+
+            <details class="routing-strip">
+              <summary>Media destinations</summary>
+              <div class="routing-item">
+                <span class="routing-label">Videos</span>
+                <code class="routing-path" id="strip-videos-dir">Loading...</code>
+              </div>
+              <div class="routing-item">
+                <span class="routing-label">Audio</span>
+                <code class="routing-path" id="strip-audio-dir">Loading...</code>
+              </div>
+            </details>
+
+            <div class="form-feedback hidden" id="media-error" role="alert"></div>
+          </div>
+
+          <!-- Live SSE Progress Card -->
+          <div class="shell-card progress-card hidden" id="media-progress-card" aria-live="polite">
+            <div class="progress-header">
+              <div>
+                <span class="progress-status" id="media-progress-status">Searching...</span>
+                <div class="progress-subtitle" id="media-progress-title">Preparing media job...</div>
+              </div>
+              <div class="progress-metrics">
+                <span id="media-progress-percent">0%</span>
+                <span class="progress-speed" id="media-progress-speed"></span>
+              </div>
+            </div>
+            <div
+              class="progress-track"
+              role="progressbar"
+              aria-label="Download progress"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow="0"
+              id="media-progress-track"
+            >
+              <div class="progress-fill" id="media-progress-fill"></div>
+            </div>
+            <div class="progress-result hidden" id="media-progress-result"></div>
+            <button type="button" class="btn btn-secondary btn-sm hidden" id="cancel-media">Cancel download</button>
+          </div>
+
+          <!-- Selected / Inspected Media Preview -->
+          <div class="shell-card selected-media-card hidden" id="media-selected-card">
+            <div class="selected-media-layout">
+              <div class="media-thumb-wrap selected-thumb">
+                <img id="selected-media-thumb" alt="Selected media thumbnail" class="media-thumb hidden" />
+                <div class="thumb-fallback" id="selected-media-thumb-fallback" aria-hidden="true">MEDIA</div>
+                <span class="duration-tag" id="selected-media-duration">--:--</span>
+              </div>
+              <div class="selected-media-info">
+                <span class="selected-eyebrow">Selected media</span>
+                <h3 id="selected-media-title">-</h3>
+                <p class="media-meta" id="selected-media-channel"></p>
+                <p class="media-filename-preview">
+                  Filename:
+                  <code id="selected-media-filename">-</code>
+                </p>
+                <div class="selected-media-actions">
+                  <button type="button" class="btn btn-primary" id="btn-media-drop">Download media</button>
+                  <button type="button" class="btn btn-ghost" id="btn-media-clear">Clear selection</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Top 5 YouTube Search Results -->
+          <section class="shell-card hidden" id="media-results-section" aria-label="YouTube search results">
+            <div class="results-header">
+              <h3>Search Results</h3>
+              <span class="results-count" id="media-results-count">0 results</span>
+            </div>
+            <div class="results-grid" id="media-results-grid"></div>
+          </section>
+        </section>
+
+        <!-- Tab 3: Setlist Prep -->
+        <section class="tab-panel" id="panel-setlist" role="tabpanel" aria-labelledby="tab-btn-setlist" hidden>
+          <div class="panel-header">
+            <div>
+              <h2>Setlist Prep</h2>
+              <p class="panel-desc">Turn a WhatsApp message into an ordered checklist.</p>
+            </div>
+            <span class="context-label">Offline review</span>
+          </div>
+
+          <div class="setlist-intake">
+            <div class="shell-card">
+              <div class="pane-header">
+                <h3>
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    width="18"
+                    height="18"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    fill="none"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M3 4h18v13H9l-5 4v-4H3zM7 9h10M7 13h6" />
+                  </svg>
+                  WhatsApp message
+                </h3>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-setlist-clear">Clear</button>
+              </div>
+              <textarea
+                class="input setlist-textarea"
+                id="setlist-raw"
+                aria-label="WhatsApp setlist"
+                maxlength="24000"
+                rows="7"
+                placeholder="Paste song titles and media links here…"
+              ></textarea>
+              <div class="setlist-parse-actions">
+                <button type="button" class="btn btn-primary" id="btn-setlist-parse">Review setlist</button>
+                <span class="mode-hint">This step checks the vault on this PC.</span>
+              </div>
+              <div class="form-feedback hidden" id="setlist-error" role="alert"></div>
+            </div>
+
+            <aside class="example shell-card">
+              <h3>Try an example</h3>
+              <p>Keep each song on its own line. Chat timestamps and numbering are fine.</p>
+              <!-- prettier-ignore -->
+              <blockquote id="sample-message">1. Mɛkra Hyira Awurade
+2. Count Your Blessings
+3. Blessed Assurance</blockquote>
+              <button class="btn btn-secondary" type="button" id="use-example">Use example</button>
+            </aside>
+          </div>
+          <div class="shell-card hidden" id="setlist-checklist-card">
+            <div class="setlist-checklist-header">
+              <div>
+                <h3>Review checklist</h3>
+                <span class="results-count" id="setlist-summary" role="status">0 items</span>
+              </div>
+              <div class="setlist-toolbar">
+                <label class="hygiene-toggle">
+                  <input type="checkbox" id="vault-only" checked />
+                  Vault only
+                </label>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-setlist-select-all">Select All</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-setlist-deselect-all">Deselect All</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-setlist-add-row">+ Add Item</button>
+              </div>
+            </div>
+
+            <div class="setlist-rows" id="setlist-checklist-rows"></div>
+
+            <!-- Overall Batch Progress -->
+            <div class="setlist-batch-progress hidden" id="setlist-batch-progress" aria-live="polite">
+              <div class="progress-header">
+                <span class="progress-status" id="setlist-batch-status">Running batch...</span>
+                <span class="progress-metrics" id="setlist-batch-counts">0 / 0</span>
+              </div>
+              <div class="progress-track">
+                <div class="progress-fill" id="setlist-progress-fill"></div>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm hidden" id="cancel-setlist">Stop after current item</button>
+            </div>
+
+            <div class="setlist-run-footer">
+              <button type="button" class="btn btn-primary" id="btn-setlist-run">Prepare selected</button>
+              <span class="mode-hint" id="setlist-run-hint">Online prep can search for missing titles and download checked media.</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Tab 4: IPHC Order-of-Service Slide Generator (V1.1) -->
+        <section class="tab-panel" id="panel-slides" role="tabpanel" aria-labelledby="tab-btn-slides" hidden>
+          <div class="panel-header">
+            <div>
+              <h2>IPHC Slides</h2>
+              <p class="panel-desc">Create an editable PowerPoint from a service bulletin.</p>
+            </div>
+            <span class="context-label">Offline KJV</span>
+          </div>
+
+          <!-- Step 1: Bulletin Input & Template Selector -->
+          <div class="shell-card">
+            <div class="pane-header">
+              <h3>
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  width="18"
+                  height="18"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  fill="none"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M5 2h10l4 4v16H5zM14 2v5h5M9 12h6M9 16h6" />
+                </svg>
+                Service bulletin
+              </h3>
+              <div class="slides-toolbar">
+                <input type="file" id="slides-pdf-file" accept=".pdf" class="hidden" />
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-slides-upload-pdf">
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    width="18"
+                    height="18"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    fill="none"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5" />
+                  </svg>
+                  Upload PDF
+                </button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-slides-sample">Load sample</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-slides-clear">Clear</button>
+              </div>
+            </div>
+
+            <div class="slides-top-grid">
+              <label class="field">
+                <span>Presentation name</span>
+                <input type="text" class="input" id="slides-deck-name" name="slides_deck_name" value="IPHC_Sunday_Service" autocomplete="off" />
+              </label>
+
+              <div class="field">
+                <label for="slides-template-select">PowerPoint template</label>
+                <div class="slides-template-row">
+                  <select class="input" id="slides-template-select" name="slides_template_select"></select>
+                  <input type="file" id="slides-template-file" accept=".pptx" class="hidden" />
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-slides-upload-template">Add template</button>
+                </div>
+              </div>
+            </div>
+
+            <label class="field">
+              <span>Bulletin text</span>
+              <textarea
+                class="input slides-textarea"
+                id="slides-raw-text"
+                name="slides_raw_text"
+                rows="9"
+                placeholder="Upload a PDF or paste the sermon, numbered prayer points and weekly confessions here…"
+              ></textarea>
+            </label>
+
+            <div class="slides-actions-row">
+              <button type="button" class="btn btn-primary" id="btn-slides-preview">Preview slides</button>
+              <button type="button" class="btn btn-secondary" id="btn-slides-generate" disabled>Build PowerPoint</button>
+            </div>
+
+            <div class="form-feedback hidden" id="slides-feedback" role="status"></div>
+            <div class="slides-output-box hidden" id="slides-output-box" aria-live="polite"></div>
+          </div>
+
+          <!-- Step 2: Pre-Build Slide Preview & Actionable Warnings -->
+          <div class="shell-card hidden" id="slides-preview-card">
+            <div class="setlist-checklist-header">
+              <div>
+                <h3>Review slides</h3>
+                <span class="results-count" id="slides-preview-summary">0 slides</span>
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-slides-recheck">Check edits</button>
+            </div>
+
+            <div class="slides-warnings-box hidden" id="slides-warnings-box" role="status"></div>
+            <div class="slides-preview-grid" id="slides-preview-grid"></div>
+          </div>
+
+          <details class="shell-card slides-settings-details" id="slides-settings-details">
+            <summary class="slides-details-summary">
+              <span>Slide settings and text corrections</span>
+              <span class="results-count" id="slides-corrections-count">0 active rules</span>
+            </summary>
+
+            <div class="slides-config-split">
+              <form id="slide-config-form" class="lyrics-pane" novalidate>
+                <div class="pane-header">
+                  <h3>Text and layout</h3>
+                  <button type="submit" class="btn btn-secondary btn-sm" id="btn-save-slide-config">Save settings</button>
+                </div>
+
+                <div class="slides-cfg-grid">
+                  <label class="field">
+                    <span>Characters per confession</span>
+                    <input type="number" class="input" id="slide-cfg-max-chars" name="max_chars_text" min="80" max="600" value="210" />
+                  </label>
+                  <label class="field">
+                    <span>Main text colour</span>
+                    <input type="color" class="input input-color" id="slide-cfg-light" name="light_color" value="#FAF7F2" />
+                  </label>
+                  <label class="field">
+                    <span>Secondary text colour</span>
+                    <input type="color" class="input input-color" id="slide-cfg-muted" name="muted_color" value="#A8A29E" />
+                  </label>
+                  <label class="field">
+                    <span>Accent colour</span>
+                    <input type="text" class="input" id="slide-cfg-accent" name="accent_color_override" placeholder="Blank = template orange" />
+                  </label>
+                </div>
+
+                <div class="slides-font-grid">
+                  <div class="field">
+                    <span>Title Min / Max (pt)</span>
+                    <div class="font-pair">
+                      <input
+                        type="number"
+                        class="input"
+                        id="slide-cfg-title-min"
+                        aria-label="Title minimum font size in points"
+                        name="title_font_min"
+                        min="16"
+                        max="72"
+                        value="34"
+                      />
+                      <input
+                        type="number"
+                        class="input"
+                        id="slide-cfg-title-max"
+                        aria-label="Title maximum font size in points"
+                        name="title_font_max"
+                        min="16"
+                        max="96"
+                        value="54"
+                      />
+                    </div>
+                  </div>
+                  <div class="field">
+                    <span>Point Min / Max (pt)</span>
+                    <div class="font-pair">
+                      <input
+                        type="number"
+                        class="input"
+                        id="slide-cfg-point-min"
+                        aria-label="Prayer point minimum font size in points"
+                        name="point_font_min"
+                        min="14"
+                        max="60"
+                        value="26"
+                      />
+                      <input
+                        type="number"
+                        class="input"
+                        id="slide-cfg-point-max"
+                        aria-label="Prayer point maximum font size in points"
+                        name="point_font_max"
+                        min="14"
+                        max="72"
+                        value="36"
+                      />
+                    </div>
+                  </div>
+                  <div class="field">
+                    <span>Verse Min / Max (pt)</span>
+                    <div class="font-pair">
+                      <input
+                        type="number"
+                        class="input"
+                        id="slide-cfg-verse-min"
+                        aria-label="Verse minimum font size in points"
+                        name="verse_font_min"
+                        min="10"
+                        max="40"
+                        value="16"
+                      />
+                      <input
+                        type="number"
+                        class="input"
+                        id="slide-cfg-verse-max"
+                        aria-label="Verse maximum font size in points"
+                        name="verse_font_max"
+                        min="10"
+                        max="48"
+                        value="24"
+                      />
+                    </div>
+                  </div>
+                  <div class="field">
+                    <span>Confession Min / Max (pt)</span>
+                    <div class="font-pair">
+                      <input
+                        type="number"
+                        class="input"
+                        id="slide-cfg-conf-min"
+                        aria-label="Confession minimum font size in points"
+                        name="confession_font_min"
+                        min="14"
+                        max="60"
+                        value="26"
+                      />
+                      <input
+                        type="number"
+                        class="input"
+                        id="slide-cfg-conf-max"
+                        aria-label="Confession maximum font size in points"
+                        name="confession_font_max"
+                        min="14"
+                        max="72"
+                        value="36"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <label class="inline-toggle">
+                  <input type="checkbox" id="slide-cfg-split-decks" name="split_decks" checked />
+                  <span>Create separate presentations for prayer points and confessions</span>
+                </label>
+
+                <div class="form-feedback hidden" id="slide-config-feedback" role="status"></div>
+              </form>
+
+              <div class="lyrics-pane">
+                <div class="pane-header">
+                  <h3>Text corrections</h3>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-save-corrections">Save corrections</button>
+                </div>
+                <label class="field lyrics-textarea-field">
+                  <span>
+                    One rule per line:
+                    <code>wrong text =&gt; right text</code>
+                  </span>
+                  <textarea class="input slides-textarea" id="slides-corrections-text" name="corrections_text" rows="10"></textarea>
+                </label>
+                <div class="form-feedback hidden" id="slides-corrections-feedback" role="status"></div>
+              </div>
+            </div>
+          </details>
+        </section>
+      </main>
+    </div>
+
+    <template id="empty-stage">
+      <div class="slides-empty">
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 24 24"
+          width="18"
+          height="18"
+          stroke="currentColor"
+          stroke-width="1.8"
+          fill="none"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M9 17V5l11-2v12M9 8l11-2M9 17a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0M20 15a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0" />
+        </svg>
+        <span>Your slides will appear here</span>
+      </div>
+    </template>
+    <dialog id="expanded-preview" aria-labelledby="expanded-title">
       <div class="modal-header">
-        <div>
-          <h2 id="settings-modal-title">Booth Settings</h2>
-          <p class="modal-subtitle">Saved persistently to <code>/data/config.json</code></p>
-        </div>
-        <button type="button" class="btn btn-ghost btn-icon" id="btn-close-settings" aria-label="Close settings">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="18" y1="6" x2="6" y2="18"></line>
-            <line x1="6" y1="6" x2="18" y2="18"></line>
+        <h2 id="expanded-title">Slide preview</h2>
+        <form method="dialog"><button class="btn btn-secondary">Close</button></form>
+      </div>
+      <div class="large-stage" tabindex="0"><pre id="expanded-words"></pre></div>
+      <div class="preview-controls">
+        <button type="button" class="btn btn-secondary" id="previous-slide" aria-label="Previous slide">
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            width="18"
+            height="18"
+            stroke="currentColor"
+            stroke-width="1.8"
+            fill="none"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M15 5l-7 7 7 7" />
+          </svg>
+        </button>
+        <span id="expanded-number" aria-live="polite"></span>
+        <button type="button" class="btn btn-secondary" id="next-slide" aria-label="Next slide">
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            width="18"
+            height="18"
+            stroke="currentColor"
+            stroke-width="1.8"
+            fill="none"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M9 5l7 7-7 7" />
           </svg>
         </button>
       </div>
+    </dialog>
 
-      <form id="settings-form" class="modal-body" novalidate>
-        <div class="routing-banner" id="modal-routing-banner">
-          <strong id="modal-routing-title">Checking folder routing...</strong>
-          <div class="routing-banner-paths">
-            <div><span>Videos:</span> <code id="modal-active-videos">-</code></div>
-            <div><span>Audio:</span> <code id="modal-active-audio">-</code></div>
+    <!-- Settings Modal -->
+    <dialog class="modal-backdrop" id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+      <div class="modal-card">
+        <div class="modal-header">
+          <div>
+            <h2 id="settings-modal-title">Booth settings</h2>
+            <p class="modal-subtitle">Preferences for this projection PC</p>
           </div>
-        </div>
-
-        <fieldset class="form-section">
-          <legend>EasyWorship 7 Watched Folders</legend>
-          <p class="mode-hint">Folders must point to existing <code>Resources\Videos</code> and <code>Resources\Audio</code> paths; missing paths safely fall back to DEV MODE.</p>
-          <label class="field">
-            <span>EW7 Videos Directory</span>
-            <input type="text" class="input" name="ew7_videos_dir" id="input-ew7-videos" required />
-          </label>
-          <label class="field">
-            <span>EW7 Audio Directory</span>
-            <input type="text" class="input" name="ew7_audio_dir" id="input-ew7-audio" required />
-          </label>
-          <label class="field">
-            <span>Export folder inside data (e.g. ./data/exports)</span>
-            <input type="text" class="input" name="slides_output_dir" id="input-slides-output" required />
-          </label>
-        </fieldset>
-
-        <fieldset class="form-section">
-          <legend>Booth Defaults</legend>
-          <div class="form-grid-2">
-            <label class="field">
-              <span>Default Slide Grouping</span>
-              <select class="input" name="default_slide_lines" id="input-slide-lines">
-                <option value="2">2 lines per slide</option>
-                <option value="4">4 lines per slide</option>
-              </select>
-            </label>
-            <label class="field">
-              <span>Default Video Preset</span>
-              <select class="input" name="default_video_preset" id="input-video-preset">
-                <option value="720p">720p Live Rescue (MP4)</option>
-                <option value="1080p">1080p Prep (MP4)</option>
-                <option value="mp3">Audio Only (MP3)</option>
-              </select>
-            </label>
-          </div>
-
-          <div class="toggle-list">
-            <label class="toggle-row">
-              <input type="checkbox" name="default_loudnorm" id="input-loudnorm" />
-              <span>
-                <strong>Level Audio (FFmpeg loudnorm)</strong>
-                <small>Normalizes downloaded media to prevent auditorium volume spikes.</small>
-              </span>
-            </label>
-            <label class="toggle-row">
-              <input type="checkbox" name="default_ascii_fallback" id="input-ascii-fallback" />
-              <span>
-                <strong>Ghanaian ASCII Fallback by Default</strong>
-                <small>Converts &#x025B;&#x2192;e, &#x0254;&#x2192;o, &#x014B;&#x2192;n if EasyWorship fonts lack Unicode glyphs (OFF preserves UTF-8).</small>
-              </span>
-            </label>
-            <label class="toggle-row">
-              <input type="checkbox" name="lan_bind" id="input-lan-bind" />
-              <span>
-                <strong>Allow LAN Access (0.0.0.0)</strong>
-                <small>Trusted private Wi-Fi only. Restart Sidekick to apply. Traffic is unencrypted.</small>
-              </span>
-            </label>
-          </div>
-          <div class="routing-banner hidden" id="lan-pairing-box">
-            <strong>Active LAN Pairing (This Session)</strong>
-            <div class="routing-banner-paths">
-              <div><span>Booth URL:</span> <code id="lan-pairing-url">-</code></div>
-              <div><span>Login:</span> <code id="lan-pairing-login">-</code></div>
-            </div>
-          </div>
-        </fieldset>
-
-        <fieldset class="form-section">
-          <legend>Media tools</legend>        <div class="health-bar" id="health-bar" aria-live="polite">
-          <span class="badge badge-pending" id="badge-ew7-folders" title="Checking EasyWorship output folders...">
-            <span class="dot"></span>Checking Folders
-          </span>
-          <span class="badge badge-pending" id="badge-yt-dlp" title="Portable ./bin/yt-dlp.exe">
-            <span class="dot"></span>yt-dlp
-          </span>
-          <span class="badge badge-pending" id="badge-ffmpeg" title="Portable ./bin/ffmpeg.exe">
-            <span class="dot"></span>FFmpeg
-          </span>
-          <span class="badge badge-pending" id="badge-ffprobe">FFprobe</span>
-          <span class="badge badge-pending" id="badge-deno" title="Portable ./bin/deno.exe">
-            <span class="dot"></span>Deno
-          </span>
-                  <button type="button" class="btn btn-ghost btn-icon" id="btn-refresh-health" title="Refresh system health" aria-label="Refresh system health">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="23 4 23 10 17 10"></polyline>
-              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+          <button type="button" class="btn btn-ghost btn-icon" id="btn-close-settings" aria-label="Close settings">
+            <svg
+              viewBox="0 0 24 24"
+              width="18"
+              height="18"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
             </svg>
           </button>
-</div>
-
-
-          <div class="updater-row">
-            <div class="updater-info">
-              <strong>Portable yt-dlp Engine</strong>
-              <small>Current version: <code id="settings-ytdlp-version">Checking...</code> &mdash; runs <code>./bin/yt-dlp.exe -U</code> safely when idle.</small>
-            </div>
-            <button type="button" class="btn btn-secondary" id="btn-update-ytdlp">
-              <span class="spinner hidden" id="ytdlp-update-spinner" aria-hidden="true"></span>
-              <span id="btn-update-ytdlp-label">Update yt-dlp Engine</span>
-            </button>
-          </div>
-          <div class="form-feedback hidden" id="ytdlp-update-feedback" role="status"></div>
-        </fieldset>
-
-        <div class="form-feedback hidden" id="settings-feedback" role="alert"></div>
-
-        <div class="modal-footer">
-          <button type="button" class="btn btn-ghost" id="btn-cancel-settings">Cancel</button>
-          <button type="submit" class="btn btn-primary" id="btn-save-settings">Save Settings</button>
         </div>
-      </form>
-    </div>
-  </dialog>
 
-  <dialog id="booth-help" aria-labelledby="help-title">
-    <div class="modal-header"><h2 id="help-title">Booth help</h2><form method="dialog"><button class="btn btn-secondary">Close</button></form></div>
-    <div class="modal-body">
-      <section><h3>Find a song during worship</h3>Press <kbd>/</kbd> outside an input. Enter a title or chorus, then press Enter to search the offline vault. Try Mekra for Mɛkra. Use Search online only when connected.</section>
-      <section><h3>Paste into EasyWorship</h3>Check the preview, then press <kbd>Ctrl + Enter</kbd> on Lyrics. In EasyWorship open the song editor, paste with Ctrl + V and check the breaks. A blank line starts a new slide. Copying on a phone uses that phone’s clipboard.</section>
-      <section><h3>Prepare a setlist</h3>Paste the message, review each row, then run the checked items. Vault only skips network lookups. Uncheck links in this mode. Check any uncertain songs in Lyrics.</section>
-      <section><h3>Find a media file</h3>Media needs internet. Check the destination before downloading. DEV MODE means at least one folder falls back to this PC’s data folder. Correct the paths in Settings.</section>
-      <section><h3>Build a service deck</h3>Use a text PDF or paste the bulletin. Preview, check references and re-check edits. Find the PowerPoint files in data/exports unless Settings specifies another folder.</section>
-    </div>
-  </dialog>
+        <div class="settings-pages" role="group" aria-label="Setting categories">
+          <button type="button" aria-pressed="true">Folders</button>
+          <button type="button" aria-pressed="false">Preferences</button>
+          <button type="button" aria-pressed="false">Media tools</button>
+        </div>
+        <form id="settings-form" class="modal-body" novalidate>
+          <div class="routing-banner" id="modal-routing-banner">
+            <strong id="modal-routing-title">Checking media destinations…</strong>
+            <div class="routing-banner-paths">
+              <div>
+                <span>Videos:</span>
+                <code id="modal-active-videos">-</code>
+              </div>
+              <div>
+                <span>Audio:</span>
+                <code id="modal-active-audio">-</code>
+              </div>
+            </div>
+          </div>
 
-  <!-- Toast Notification -->
-  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+          <fieldset class="form-section">
+            <legend>EasyWorship folders</legend>
+            <p class="mode-hint">
+              Folders must point to existing
+              <code>Resources\Videos</code>
+              and
+              <code>Resources\Audio</code>
+              folders. If either is missing, Sidekick saves those files locally.
+            </p>
+            <label class="field">
+              <span>Video folder</span>
+              <input type="text" class="input" name="ew7_videos_dir" id="input-ew7-videos" required />
+            </label>
+            <label class="field">
+              <span>Audio folder</span>
+              <input type="text" class="input" name="ew7_audio_dir" id="input-ew7-audio" required />
+            </label>
+            <label class="field">
+              <span>Export folder within data</span>
+              <input type="text" class="input" name="slides_output_dir" id="input-slides-output" required />
+            </label>
+          </fieldset>
 
-  <script src="/static/app.js"></script>
-</body>
+          <fieldset class="form-section">
+            <legend>Preparation defaults</legend>
+            <div class="form-grid-2">
+              <label class="field">
+                <span>Lines per slide</span>
+                <select class="input" name="default_slide_lines" id="input-slide-lines">
+                  <option value="2">2 lines per slide</option>
+                  <option value="4">4 lines per slide</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Media format</span>
+                <select class="input" name="default_video_preset" id="input-video-preset">
+                  <option value="720p">720p video · MP4</option>
+                  <option value="1080p">1080p video · MP4</option>
+                  <option value="mp3">Audio Only (MP3)</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="toggle-list">
+              <label class="toggle-row">
+                <input type="checkbox" name="default_loudnorm" id="input-loudnorm" />
+                <span>
+                  <strong>Balance audio volume</strong>
+                  <small>Helps keep downloaded tracks at a similar volume.</small>
+                </span>
+              </label>
+              <label class="toggle-row">
+                <input type="checkbox" name="default_ascii_fallback" id="input-ascii-fallback" />
+                <span>
+                  <strong>Simplify Ghanaian letters</strong>
+                  <small>Leave off to keep ɛ, ɔ and ŋ. Turn on only if your projection font needs e, o and n.</small>
+                </span>
+              </label>
+              <label class="toggle-row">
+                <input type="checkbox" name="lan_bind" id="input-lan-bind" />
+                <span>
+                  <strong>Allow access from phones and tablets</strong>
+                  <small>Trusted private Wi-Fi only. Restart Sidekick to apply. Traffic is unencrypted.</small>
+                </span>
+              </label>
+            </div>
+            <div class="routing-banner hidden" id="lan-pairing-box">
+              <strong>Connect a device</strong>
+              <div class="routing-banner-paths">
+                <div>
+                  <span>Booth URL:</span>
+                  <code id="lan-pairing-url">-</code>
+                </div>
+                <div>
+                  <span>Login:</span>
+                  <code id="lan-pairing-login">-</code>
+                </div>
+              </div>
+            </div>
+          </fieldset>
+
+          <fieldset class="form-section">
+            <legend>Media tools</legend>
+            <div class="health-bar" id="health-bar" aria-live="polite">
+              <span class="badge badge-pending" id="badge-ew7-folders" title="Checking EasyWorship output folders...">
+                <span class="dot"></span>
+                Checking Folders
+              </span>
+              <span class="badge badge-pending" id="badge-yt-dlp" title="Portable ./bin/yt-dlp.exe">
+                <span class="dot"></span>
+                yt-dlp
+              </span>
+              <span class="badge badge-pending" id="badge-ffmpeg" title="Portable ./bin/ffmpeg.exe">
+                <span class="dot"></span>
+                FFmpeg
+              </span>
+              <span class="badge badge-pending" id="badge-ffprobe">FFprobe</span>
+              <span class="badge badge-pending" id="badge-deno" title="Portable ./bin/deno.exe">
+                <span class="dot"></span>
+                Deno
+              </span>
+              <button
+                type="button"
+                class="btn btn-ghost btn-icon"
+                id="btn-refresh-health"
+                title="Refresh system health"
+                aria-label="Refresh system health"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  width="16"
+                  height="16"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <polyline points="23 4 23 10 17 10"></polyline>
+                  <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+                </svg>
+              </button>
+            </div>
+
+            <div class="updater-row">
+              <div class="updater-info">
+                <strong>Media downloader</strong>
+                <small>
+                  Version
+                  <span id="settings-ytdlp-version">Checking…</span>. Update between services.
+                </small>
+              </div>
+              <button type="button" class="btn btn-secondary" id="btn-update-ytdlp">
+                <span class="spinner hidden" id="ytdlp-update-spinner" aria-hidden="true"></span>
+                <span id="btn-update-ytdlp-label">Update downloader</span>
+              </button>
+            </div>
+            <div class="form-feedback hidden" id="ytdlp-update-feedback" role="status"></div>
+          </fieldset>
+
+          <div class="form-feedback hidden" id="settings-feedback" role="alert"></div>
+
+          <div class="modal-footer">
+            <button type="button" class="btn btn-ghost" id="btn-cancel-settings">Cancel</button>
+            <button type="submit" class="btn btn-primary" id="btn-save-settings">Save settings</button>
+          </div>
+        </form>
+      </div>
+    </dialog>
+
+    <dialog id="booth-help" aria-labelledby="help-title">
+      <div class="modal-header">
+        <h2 id="help-title">Booth help</h2>
+        <form method="dialog"><button class="btn btn-secondary">Close</button></form>
+      </div>
+      <div class="modal-body" tabindex="0" role="region" aria-label="Booth instructions">
+        <section data-help="lyrics">
+          <h3>Find a song during worship</h3>
+          Press
+          <kbd>/</kbd>
+          outside an input. Enter a title or chorus, then press Enter to search the offline vault. Try Mekra for Mɛkra. Use Search online only
+          when connected.
+        </section>
+        <section data-help="lyrics">
+          <h3>Paste into EasyWorship</h3>
+          Expand the preview and use the left and right arrows to check the slides. Close the preview, then press
+          <kbd>Ctrl + Enter</kbd>
+          on Lyrics. In EasyWorship open the song editor, paste with Ctrl + V and check the breaks. A blank line starts a new slide. Copying on a
+          phone uses that phone’s clipboard.
+        </section>
+        <section data-help="setlist">
+          <h3>Prepare a setlist</h3>
+          Paste the message, review each row, then run the checked items. Vault only skips network lookups. Uncheck links in this mode. Check any
+          uncertain songs in Lyrics.
+        </section>
+        <section data-help="media">
+          <h3>Find a media file</h3>
+          Media needs internet. Check the destination before downloading. “Check folders” means some files may be saved outside EasyWorship.
+          Correct the paths in Settings.
+        </section>
+        <section data-help="slides">
+          <h3>Build a service deck</h3>
+          Use a text PDF or paste the bulletin. Preview, check references and re-check edits. Open the saved presentation and check each slide
+          before adding it to the schedule.
+        </section>
+      </div>
+    </dialog>
+
+    <!-- Toast Notification -->
+    <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+
+    <script src="/static/app.js"></script>
+  </body>
 </html>

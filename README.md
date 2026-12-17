@@ -13,11 +13,13 @@ Prepare songs, media and IPHC service decks on a Windows 10 or 11 projection PC.
 
 ## Before a service
 
-- Check **Settings** on the booth PC. DEV MODE means one or both media paths use local fallback folders. Confirm both destinations on the Media tab.
+- Open **Settings → Folders** on the booth PC. **Check folders** means some media may save outside EasyWorship. Confirm both paths under **Video & Audio → Media destinations**.
 - Rehearse with the WAN disconnected. Search a saved song, paste it into a test song, check Twi characters and open a generated deck.
 - Keep a backup of the entire `data` folder taken after the server stops. Upgrade only from a clean release.
 
 Sidekick has no access requirement for EasyWorship's internal song database. Integration uses clipboard text and the active profile's watched media folders. Keep originals in `reference_v1_1` unchanged. Use only material the church has permission to project.
+
+On a wide display, switch workspaces from the left sidebar. Smaller displays use a tab bar at the top. **Booth help** opens offline instructions for the current workspace. Switch between light and dark with the sun or moon.
 
 ## Guides
 

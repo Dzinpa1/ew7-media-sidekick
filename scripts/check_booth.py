@@ -49,6 +49,11 @@ def check(base, data):
                     page.click("#btn-theme-toggle")
                 page.reload(wait_until="networkidle")
                 assert page.locator("html").get_attribute("data-theme") == theme
+                page.evaluate("document.fonts.ready")
+                assert page.evaluate("document.fonts.check('16px Inter', 'Mɛkra Ɔ ŋ')")
+                expect(page.locator(".tab-nav")).to_have_attribute(
+                    "aria-orientation", "vertical" if width >= 1050 else "horizontal"
+                )
                 for key in ("lyrics", "media", "setlist", "slides"):
                     page.click("#tab-btn-" + key)
                     assert page.is_visible("#panel-" + key)
@@ -73,20 +78,61 @@ def check(base, data):
                         width,
                         dialog,
                     )
+                    if dialog == "#settings-modal":
+                        for index in (1, 2, 0):
+                            page.locator(".settings-pages button").nth(index).click()
+                            expect(page.locator(".form-section").nth(index)).to_be_visible()
+                            assert page.locator("#settings-form").evaluate(
+                                "e => e.scrollWidth <= e.clientWidth"
+                            ), (width, index)
+                            if index:
+                                views += 1
+                    else:
+                        expect(page.locator("#booth-help .relevant")).to_have_attribute("data-help", "slides")
+                        page.keyboard.press("Tab")
+                        expect(page.locator("#booth-help .modal-body")).to_be_focused()
                     page.keyboard.press("Escape")
                     assert not page.is_visible(dialog)
                     views += 1
         page.set_viewport_size({"width": 1366, "height": 768})
         page.click("#tab-btn-lyrics")
+        page.keyboard.press("ArrowDown")
+        assert page.is_visible("#panel-media")
+        page.keyboard.press("ArrowUp")
         page.keyboard.press("ArrowRight")
         assert page.is_visible("#panel-media")
         page.keyboard.press("/")
         assert page.is_visible("#panel-lyrics")
+        page.click("#folder-status")
+        expect(page.locator("#input-ew7-videos")).to_be_visible()
+        page.keyboard.press("Escape")
+        assert page.is_disabled("#expand-lyrics")
         page.fill("#lyrics-title", "Mɛkra")
         page.select_option("#lyrics-language", "tw")
+        # If formatting fails, the operator must never be shown the previous song.
+        page.fill("#lyrics-raw", "First song")
+        page.wait_for_selector(".slide-card")
+        page.route("**/api/lyrics/format", lambda route: route.fulfill(body="invalid"))
+        page.fill("#lyrics-raw", "Different song")
+        expect(page.locator(".slides-empty")).to_contain_text("Preview unavailable")
+        assert page.is_disabled("#expand-lyrics")
+        page.unroute("**/api/lyrics/format")
         page.fill("#lyrics-raw", "[Verse]\nMɛkra\nƆhene\nYɛda ")
         page.locator("#letters button").nth(2).click()
         page.wait_for_selector(".slide-card:nth-child(2)")
+        page.click("#expand-lyrics")
+        assert page.is_disabled("#previous-slide")
+        expect(page.locator("#expanded-words")).to_have_text("Mɛkra\nƆhene")
+        page.keyboard.press("ArrowRight")
+        expect(page.locator("#expanded-words")).to_have_text("Yɛda ŋ")
+        assert page.is_disabled("#next-slide")
+        page.keyboard.press("Escape")
+        expect(page.locator("#expand-lyrics")).to_be_focused()
+        page.click(".slide-card:nth-child(2)")
+        expect(page.locator("#expanded-number")).to_have_text("2 / 2")
+        page.click("#previous-slide")
+        expect(page.locator("#expanded-number")).to_have_text("1 / 2")
+        page.keyboard.press("Escape")
         page.keyboard.press("Control+Enter")
         page.wait_for_selector("#lyrics-action-feedback.success")
         assert page.evaluate("navigator.clipboard.readText()") == "Mɛkra\nƆhene\n\nYɛda ŋ"
@@ -98,6 +144,9 @@ def check(base, data):
         page.click("#btn-lyrics-search")
         expect(page.locator("#lyrics-title")).to_have_value("Mɛkra")
         page.click("#tab-btn-setlist")
+        page.click("#use-example")
+        assert len(page.input_value("#setlist-raw").splitlines()) == 3
+        assert "Mɛkra" in page.input_value("#setlist-raw")
         page.fill("#setlist-raw", "1. Mekra\n2. Absent Song")
         page.click("#btn-setlist-parse")
         page.wait_for_selector("#btn-setlist-run")
@@ -121,6 +170,7 @@ def check(base, data):
         page.fill("#slides-raw-text", "1. Different bulletin")
         assert page.is_disabled("#btn-slides-generate")
         page.click("#btn-open-settings")
+        page.locator(".settings-pages button").nth(1).click()
         page.select_option("#input-slide-lines", "4")
         page.click("#btn-save-settings")
         page.wait_for_selector("#settings-feedback.success")
