@@ -6,10 +6,10 @@ Prepare songs, media and IPHC service decks on a Windows 10 or 11 projection PC.
 
 | Task | Available without Wi-Fi | Requires internet |
 | --- | --- | --- |
-| Lyrics Rescue | Search the vault by title, artist or chorus. Edit, copy or export with blank lines between slides. | Explicit online search through LRCLIB and web fallback |
+| Lyrics Rescue | Search by title, artist or chorus. Compare conflicting edits, copy or export with blank lines between slides. | Explicit online search through LRCLIB and web fallback |
 | Video & audio | Check destinations and tool status | Search, inspect, download, trim and level online media |
-| Setlist prep | Parse a WhatsApp message and export unique saved title matches | Fetch missing titles or download checked links |
-| IPHC slides | Parse text PDFs, look up KJV passages, review and build PowerPoint decks | None |
+| Setlist prep | Review a WhatsApp message, choose saved arrangements and retry unfinished rows | Fetch missing titles or download checked links |
+| IPHC slides | Parse text PDFs, look up KJV passages, jump to flagged fields and build PowerPoint decks | None |
 
 ## Before a service
 

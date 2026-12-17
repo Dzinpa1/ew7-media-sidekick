@@ -352,7 +352,9 @@
             <div class="lyrics-results-wrap hidden" id="lyrics-results-section">
               <div class="results-header">
                 <h3 id="lyrics-results-heading">Search Results</h3>
-                <span class="results-count" id="lyrics-results-count">0 matches</span>
+                <span class="results-count" id="lyrics-results-count" role="status">0 matches</span>
+                <select class="input" id="result-language" aria-label="Filter songs by language" hidden></select>
+                <button type="button" class="btn btn-ghost btn-sm" id="close-results">Hide results</button>
               </div>
               <div class="lyrics-results-list" id="lyrics-results-list"></div>
             </div>
@@ -421,7 +423,7 @@
 
                 <div class="field lyrics-textarea-field">
                   <div class="character-row">
-                    <label for="lyrics-raw">Lyrics</label>
+                    <label for="lyrics-raw">Lyrics <span id="song-status" role="status"></span></label>
                     <div id="letters" role="group" aria-label="Insert a Ghanaian letter">
                       <button type="button" aria-label="Insert ɛ">ɛ</button>
                       <button type="button" aria-label="Insert ɔ">ɔ</button>
@@ -613,7 +615,7 @@
                 <input
                   type="text"
                   class="input"
-                  id="media-query-input"
+                  id="media-query-input" maxlength="4096"
                   aria-label="YouTube search or media URL"
                   placeholder="Search YouTube or paste a link…"
                   autocomplete="off"
@@ -639,12 +641,12 @@
 
               <label class="field">
                 <span>Start time</span>
-                <input type="text" class="input" id="media-start" placeholder="mm:ss" autocomplete="off" />
+                <input type="text" class="input" id="media-start" aria-describedby="trim-status" maxlength="32" placeholder="mm:ss" autocomplete="off" />
               </label>
 
               <label class="field">
                 <span>End time</span>
-                <input type="text" class="input" id="media-end" placeholder="mm:ss" autocomplete="off" />
+                <input type="text" class="input" id="media-end" aria-describedby="trim-status" maxlength="32" placeholder="mm:ss" autocomplete="off" />
               </label>
 
               <div class="field field-checkbox">
@@ -656,6 +658,10 @@
               </div>
             </div>
 
+            <div id="trim-bar" hidden>
+              <span id="trim-status" role="status"></span>
+              <button class="btn btn-ghost btn-sm" type="button" id="reset-trim">Use full track</button>
+            </div>
             <details class="routing-strip">
               <summary>Media destinations</summary>
               <div class="routing-item">
@@ -702,7 +708,9 @@
           <div class="shell-card selected-media-card hidden" id="media-selected-card">
             <div class="selected-media-layout">
               <div class="media-thumb-wrap selected-thumb">
-                <img id="selected-media-thumb" alt="Selected media thumbnail" class="media-thumb hidden" />
+                <svg class="wave" viewBox="0 0 155 56" aria-hidden="true" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+                  <path d="M2 25v6 M9 19v18 M16 23v10 M23 11v34 M30 17v22 M37 5v46 M44 14v28 M51 21v14 M58 19v18 M65 24v8 M72 16v24 M79 10v36 M86 20v16 M93 15v26 M100 4v48 M107 12v32 M114 19v18 M121 6v44 M128 19v18 M135 23v10 M142 18v20 M149 25v6"/>
+                </svg>
                 <div class="thumb-fallback" id="selected-media-thumb-fallback" aria-hidden="true">MEDIA</div>
                 <span class="duration-tag" id="selected-media-duration">--:--</span>
               </div>
@@ -711,9 +719,10 @@
                 <h3 id="selected-media-title">-</h3>
                 <p class="media-meta" id="selected-media-channel"></p>
                 <p class="media-filename-preview">
-                  Filename:
+                  Suggested name
                   <code id="selected-media-filename">-</code>
                 </p>
+                <p id="media-route" class="media-meta"></p>
                 <div class="selected-media-actions">
                   <button type="button" class="btn btn-primary" id="btn-media-drop">Download media</button>
                   <button type="button" class="btn btn-ghost" id="btn-media-clear">Clear selection</button>
@@ -799,12 +808,13 @@
                   <input type="checkbox" id="vault-only" checked />
                   Vault only
                 </label>
-                <button type="button" class="btn btn-ghost btn-sm" id="btn-setlist-select-all">Select All</button>
-                <button type="button" class="btn btn-ghost btn-sm" id="btn-setlist-deselect-all">Deselect All</button>
-                <button type="button" class="btn btn-secondary btn-sm" id="btn-setlist-add-row">+ Add Item</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-setlist-select-all">Select songs</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-setlist-deselect-all">Deselect all</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-setlist-add-row">+ Add item</button>
               </div>
             </div>
 
+            <div id="setlist-notes" class="mode-hint" role="status"></div>
             <div class="setlist-rows" id="setlist-checklist-rows"></div>
 
             <!-- Overall Batch Progress -->
@@ -821,6 +831,7 @@
 
             <div class="setlist-run-footer">
               <button type="button" class="btn btn-primary" id="btn-setlist-run">Prepare selected</button>
+              <button type="button" class="btn btn-secondary" id="select-unfinished" hidden>Select unfinished</button>
               <span class="mode-hint" id="setlist-run-hint">Online prep can search for missing titles and download checked media.</span>
             </div>
           </div>
@@ -898,7 +909,7 @@
               <span>Bulletin text</span>
               <textarea
                 class="input slides-textarea"
-                id="slides-raw-text"
+                id="slides-raw-text" maxlength="100000"
                 name="slides_raw_text"
                 rows="9"
                 placeholder="Upload a PDF or paste the sermon, numbered prayer points and weekly confessions here…"
@@ -910,6 +921,7 @@
               <button type="button" class="btn btn-secondary" id="btn-slides-generate" disabled>Build PowerPoint</button>
             </div>
 
+            <button class="btn btn-secondary" id="restore-bulletin" type="button" hidden>Restore previous bulletin and slide edits</button>
             <div class="form-feedback hidden" id="slides-feedback" role="status"></div>
             <div class="slides-output-box hidden" id="slides-output-box" aria-live="polite"></div>
           </div>
@@ -926,6 +938,10 @@
 
             <div class="slides-warnings-box hidden" id="slides-warnings-box" role="status"></div>
             <div class="slides-preview-grid" id="slides-preview-grid"></div>
+            <div class="review-footer">
+              <button class="btn btn-ghost" type="button" id="back-to-bulletin">Back to bulletin</button>
+              <button class="btn btn-primary" type="button" id="review-action">Check edits</button>
+            </div>
           </div>
 
           <details class="shell-card slides-settings-details" id="slides-settings-details">
@@ -1109,6 +1125,46 @@
         <span>Your slides will appear here</span>
       </div>
     </template>
+    <dialog id="choose-song" aria-labelledby="choose-title">
+      <div class="modal-header">
+        <h2 id="choose-title">Choose a saved version</h2>
+        <form method="dialog"><button class="btn btn-ghost">Cancel</button></form>
+      </div>
+      <div class="modal-body">
+        <form id="choose-form" class="shell-row">
+          <input id="choose-query" class="input" type="text" aria-label="Song, artist or chorus" maxlength="240" required autofocus />
+          <button class="btn btn-primary">Search vault</button>
+        </form>
+        <p id="choose-info" role="status"></p>
+        <div id="choices" class="lyrics-results-list"></div>
+      </div>
+    </dialog>
+
+    <dialog id="song-conflict" aria-labelledby="conflict-title">
+      <form method="dialog" class="modal-body">
+        <h2 id="conflict-title">Compare saved lyrics</h2>
+        <p id="conflict-explanation"></p>
+        <div class="compare-lyrics">
+          <div><h3>In the vault</h3><pre tabindex="0" id="saved-words"></pre></div>
+          <div><h3>In the editor</h3><pre tabindex="0" id="edited-words"></pre></div>
+        </div>
+        <p>To keep both, go back and change the title or artist before saving.</p>
+        <div class="modal-footer">
+          <button class="btn btn-secondary" value="cancel" autofocus>Keep editing</button>
+          <button class="btn btn-primary" value="replace">Replace saved song</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="manual-copy" aria-labelledby="manual-copy-title">
+      <form method="dialog" class="modal-body">
+        <h2 id="manual-copy-title">Copy lyrics manually</h2>
+        <p>Automatic copying was blocked. Copy the selected text with Ctrl + C or your device’s Copy command. Save the song separately if needed.</p>
+        <textarea aria-label="Formatted lyrics" id="manual-words" class="input" rows="10" readonly></textarea>
+        <div class="modal-footer"><button class="btn btn-primary">Close</button></div>
+      </form>
+    </dialog>
+
     <dialog id="expanded-preview" aria-labelledby="expanded-title">
       <div class="modal-header">
         <h2 id="expanded-title">Slide preview</h2>
@@ -1356,29 +1412,29 @@
           Press
           <kbd>/</kbd>
           outside an input. Enter a title or chorus, then press Enter to search the offline vault. Try Mekra for Mɛkra. Use Search online only
-          when connected.
+          when connected. Filter the results by language. If two versions differ, compare both before replacing the saved song.
         </section>
         <section data-help="lyrics">
           <h3>Paste into EasyWorship</h3>
           Expand the preview and use the left and right arrows to check the slides. Close the preview, then press
           <kbd>Ctrl + Enter</kbd>
           on Lyrics. In EasyWorship open the song editor, paste with Ctrl + V and check the breaks. A blank line starts a new slide. Copying on a
-          phone uses that phone’s clipboard.
+          phone uses that phone’s clipboard. If copying is blocked, copy the selected text manually.
         </section>
         <section data-help="setlist">
           <h3>Prepare a setlist</h3>
-          Paste the message, review each row, then run the checked items. Vault only skips network lookups. Uncheck links in this mode. Check any
-          uncertain songs in Lyrics.
+          Paste the message, review each row, then run the checked items. Vault only pauses links. Use Choose from vault to pick the right arrangement.
+          Select unfinished lets you retry without repeating completed items.
         </section>
         <section data-help="media">
           <h3>Find a media file</h3>
-          Media needs internet. Check the destination before downloading. “Check folders” means some files may be saved outside EasyWorship.
+          Choose a result, check the destination and clip length, then download while online. Use full track clears both times. “Check folders” means some files may be saved outside EasyWorship.
           Correct the paths in Settings.
         </section>
         <section data-help="slides">
           <h3>Build a service deck</h3>
-          Use a text PDF or paste the bulletin. Preview, check references and re-check edits. Open the saved presentation and check each slide
-          before adding it to the schedule.
+          Upload a text PDF or paste the bulletin. Select a warning to find the field to review. Verify the date and references, then check edits.
+          Open the saved presentation before adding it to the schedule.
         </section>
       </div>
     </dialog>

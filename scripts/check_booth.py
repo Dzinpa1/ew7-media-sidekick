@@ -1,6 +1,7 @@
 """Developer-only Chromium checks against an isolated temporary booth."""
 
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -13,6 +14,62 @@ from urllib.request import urlopen
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def check_media(page, base):
+    page.click("#tab-btn-media")
+    results = [{"title": "Aseda", "duration": 185, "duration_text": "3:05",
+                "channel": "Choir", "url": "https://example.org/song"}]
+    pattern = base + "/api/media/search?*"
+    page.route(pattern, lambda route: route.fulfill(json={"results": results}))
+    page.fill("#media-query-input", "Aseda")
+    page.click("#btn-media-lookup")
+    page.click(".result-card button")
+    page.select_option("#media-preset", "mp3")
+    expect(page.locator("#selected-media-filename")).to_have_text("Aseda.mp3")
+    expect(page.locator("#media-route")).to_contain_text("Audio")
+    for start, end, warning in [
+        ("00:75", "", "minutes and seconds"),
+        ("00:30", "00:20", "later"),
+        ("03:05", "", "before"),
+        ("01:00", "04:00", "exceeds"),
+    ]:
+        page.fill("#media-start", start)
+        page.fill("#media-end", end)
+        page.click("#btn-media-drop")
+        expect(page.locator("#trim-status")).to_contain_text(warning)
+        expect(page.locator("#media-progress-card")).not_to_be_visible()
+    page.fill("#media-start", "00:10.500")
+    page.fill("#media-end", "01:45")
+    expect(page.locator("#trim-status")).to_have_text("Clip length 1:34.500")
+    page.click("#reset-trim")
+    expect(page.locator("#trim-bar")).not_to_be_visible()
+    page.fill("#media-start", "00:15")
+    page.fill("#media-query-input", "New selection")
+    expect(page.locator("#media-start")).to_have_value("")
+    expect(page.locator("#media-selected-card")).not_to_be_visible()
+    page.unroute(pattern)
+
+
+def check_song_versions(page, base):
+    vault = base + "/api/lyrics/vault"
+    page.click("#tab-btn-lyrics")
+    page.request.post(vault, data={"title": "Peace", "raw_lyrics": "First version"})
+    page.click("#btn-lyrics-vault")
+    page.select_option("#result-language", "en")
+    expect(page.locator(".lyric-result-item:visible")).to_have_count(1)
+    page.click(".lyric-result-item:visible")
+    page.fill("#lyrics-raw", "Edited version")
+    expect(page.locator("#song-status")).to_have_text("Unsaved")
+    page.request.post(vault, data={"title": "Peace", "raw_lyrics": "Saved elsewhere"})
+    with page.expect_response(lambda r: r.url == vault and r.request.method == "POST") as conflict:
+        page.click("#btn-lyrics-save")
+    assert conflict.value.status == 409
+    expect(page.locator("#saved-words")).to_contain_text("Saved elsewhere")
+    expect(page.locator("#edited-words")).to_contain_text("Edited version")
+    page.click('#song-conflict button[value="replace"]')
+    expect(page.locator("#song-status")).to_have_text("Saved")
+    assert page.request.get(vault + "?q=Peace").json()[0]["raw_lyrics"] == "Edited version"
 
 
 def check(base, data):
@@ -143,27 +200,65 @@ def check(base, data):
         page.fill("#lyrics-query-input", "Mekra")
         page.click("#btn-lyrics-search")
         expect(page.locator("#lyrics-title")).to_have_value("Mɛkra")
+        # Media results are deterministic local fixtures. No provider is contacted.
+        check_media(page, base)
         page.click("#tab-btn-setlist")
         page.click("#use-example")
         assert len(page.input_value("#setlist-raw").splitlines()) == 3
         assert "Mɛkra" in page.input_value("#setlist-raw")
-        page.fill("#setlist-raw", "1. Mekra\n2. Absent Song")
+        message = "1. Mekra\n2. Absent Song\n3. Choir https://example.org/choir"
+        page.fill("#setlist-raw", message)
         page.click("#btn-setlist-parse")
         page.wait_for_selector("#btn-setlist-run")
         assert page.is_checked("#vault-only")
+        expect(page.locator(".setlist-check").last).to_be_disabled()
+        expect(page.locator(".setlist-check").last).not_to_be_checked()
+        page.fill("#setlist-raw", message + " changed")
+        expect(page.locator("#btn-setlist-run")).to_be_disabled()
+        page.fill("#setlist-raw", message)
+        expect(page.locator("#btn-setlist-run")).to_be_enabled()
         page.click("#btn-setlist-run")
         page.wait_for_selector(".status-needs_review")
         page.wait_for_selector(".status-done")
+        page.wait_for_selector("#select-unfinished")
+        page.click("#select-unfinished")
+        assert not page.locator(".setlist-check").first.is_checked()
+        page.click(".status-needs_review .choose-version")
+        page.fill("#choose-query", "Mekra")
+        page.press("#choose-query", "Enter")
+        page.click("#choices button")
+        # Preparing just the corrected row must preserve the previous result.
+        page.click("#btn-setlist-run")
+        expect(page.locator(".status-done")).to_have_count(2)
+        expect(page.locator("#btn-setlist-run")).to_be_disabled()
+        expect(page.locator(".status-done .btn-primary")).to_have_count(2)
+        assert len(list((data / "exports").glob("*.txt"))) == 3
         page.click("#tab-btn-slides")
         page.click("#btn-slides-sample")
         page.wait_for_selector("#preview-slide-ref-2")
+        page.fill("#preview-slide-date-0", "")
+        page.click("#btn-slides-recheck")
+        page.locator(".warning-jump").filter(has_text="service date").click()
+        expect(page.locator("#preview-slide-date-0")).to_be_focused()
+        page.fill("#preview-slide-date-0", "13 December 2026")
+        # Dismissing replacement prompts must keep the current bulletin.
+        page.once("dialog", lambda dialog: dialog.dismiss())
+        page.click("#btn-slides-sample")
+        expect(page.locator("#preview-slide-date-0")).to_have_value("13 December 2026")
         page.fill("#preview-slide-ref-2", "John 3:16")
         assert not page.input_value("#preview-slide-verse-2")
         assert page.is_disabled("#btn-slides-generate")
         page.click("#btn-slides-recheck")
-        import re
 
         expect(page.locator("#preview-slide-verse-2")).to_have_value(re.compile("God so loved"))
+        page.fill("#slides-raw-text", "Another week")
+        expect(page.locator("#btn-slides-generate")).to_be_disabled()
+        page.once("dialog", lambda dialog: dialog.accept())
+        page.click("#restore-bulletin")
+        expect(page.locator("#preview-slide-date-0")).to_have_value("13 December 2026")
+        expect(page.locator("#preview-slide-ref-2")).to_have_value("John 3:16")
+        page.click("#review-action")
+        expect(page.locator("#btn-slides-generate")).to_be_enabled()
         page.click("#btn-slides-generate")
         page.wait_for_selector("#slides-output-box:not(.hidden)")
         assert len(list((data / "exports").glob("*.pptx"))) == 2
@@ -177,6 +272,29 @@ def check(base, data):
         page.keyboard.press("Escape")
         page.reload(wait_until="networkidle")
         assert page.is_checked("#lyrics-slide-lines-4")
+        # Exercise a real write collision separately. Chromium reports the
+        # deliberately rejected 409 as a network error in its console.
+        collision = context.new_page()
+        collision.set_default_timeout(6000)
+        collision.on("pageerror", lambda err: errors.append(str(err)))
+        failures = []
+        diagnostics = []
+        collision.on("response", lambda r: failures.append((r.url, r.status)) if r.status >= 400 else None)
+        collision.on("console", lambda m: diagnostics.append(m.text) if m.type == "error" else None)
+        collision.goto(base, wait_until="networkidle")
+        check_song_versions(collision, base)
+        # Exercise the LAN fallback when both clipboard interfaces are unavailable.
+        collision.evaluate("""() => {
+            Object.defineProperty(navigator, 'clipboard', {value: undefined});
+            document.execCommand = () => false;
+        }""")
+        collision.fill("#lyrics-raw", "Mɛkra\nƆhene\n\nYɛda ŋ")
+        collision.click("#btn-lyrics-copy")
+        expect(collision.locator("#manual-words")).to_have_value("Mɛkra\nƆhene\n\nYɛda ŋ")
+        collision.keyboard.press("Escape")
+        assert failures == [(base + "/api/lyrics/vault", 409)], failures
+        assert all("409" in text for text in diagnostics), diagnostics
+        print("Deliberate concurrent save rejected with HTTP 409. Diagnostics:", diagnostics)
         browser.close()
     print(f"{views} views, 9 cache-disabled reloads. Errors: {errors}. External requests: {external}")
     assert not errors and not external
@@ -203,7 +321,11 @@ def main():
                     with urlopen(base, timeout=1):
                         break
                 except OSError:
+                    if server.poll() is not None:
+                        raise RuntimeError("Temporary booth server exited before startup.")
                     time.sleep(0.1)
+            else:
+                raise TimeoutError("Temporary booth server did not become ready.")
             check(base, Path(temp) / "data")
         finally:
             server.terminate()

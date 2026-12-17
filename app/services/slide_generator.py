@@ -1320,6 +1320,10 @@ class SlideGeneratorService:
         for idx, slide in enumerate(slides, 1):
             label = slide.type if slide.type != "point" else f"prayer point {slide.n or idx}"
 
+            # A missing date is easy to miss on the projection screen.
+            if slide.type == "title" and not slide.date.strip():
+                warnings.append(f"Slide {idx} (title): service date missing. Enter it before presenting.")
+
             # Blank checks
             if slide.type == "title" and not slide.title.strip():
                 warnings.append(f"Slide {idx} (title): title text is blank.")

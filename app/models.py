@@ -160,6 +160,8 @@ class MediaProgressEvent(BaseModel):
 class VaultSongSaveRequest(BaseModel):
     """Request body to save or update a song in /data/vault.db."""
 
+    # Missing for older API clients, empty for new songs in the editor.
+    expected_revision: str | None = Field(default=None, max_length=64)
     title: str = Field(min_length=1, max_length=300)
     artist: str = ""
     language: str = "en"
@@ -185,6 +187,7 @@ class VaultSongResponse(BaseModel):
     source: str = "manual"
     created_at: str = ""
     updated_at: str = ""
+    revision: str = ""
 
 
 class LyricsSearchItem(BaseModel):
@@ -197,6 +200,7 @@ class LyricsSearchItem(BaseModel):
     raw_lyrics: str
     source: Literal["vault", "lrclib", "web", "manual"]
     snippet: str = ""
+    revision: str = ""
 
 
 class LyricsSearchResponse(BaseModel):
@@ -231,6 +235,8 @@ class LyricsFormatResponse(BaseModel):
 class LyricsExportRequest(BaseModel):
     """Request to format, auto-save to vault, and atomically export .txt."""
 
+    # Missing for older API clients, empty for new songs in the editor.
+    expected_revision: str | None = Field(default=None, max_length=64)
     title: str = Field(min_length=1, max_length=300)
     artist: str = ""
     language: str = "en"
@@ -279,6 +285,7 @@ class SetlistItem(BaseModel):
     in_vault: bool = False
     vault_song_id: int | None = None
     vault_title: str | None = None
+    chosen_revision: str | None = Field(default=None, max_length=64)
 
 
 class SetlistParseResponse(BaseModel):

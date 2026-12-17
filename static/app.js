@@ -160,7 +160,6 @@
     mediaProgressFill: document.getElementById("media-progress-fill"),
     mediaProgressResult: document.getElementById("media-progress-result"),
     mediaSelectedCard: document.getElementById("media-selected-card"),
-    selectedMediaThumb: document.getElementById("selected-media-thumb"),
     selectedMediaThumbFallback: document.getElementById("selected-media-thumb-fallback"),
     selectedMediaDuration: document.getElementById("selected-media-duration"),
     selectedMediaTitle: document.getElementById("selected-media-title"),
@@ -176,6 +175,7 @@
   let toastTimer = null;
   let activeEventSource = null;
   let selectedMedia = null;
+  let mediaLookupVersion = 0;
   let currentResults = [];
   let latestHealth = null;
   let defaultsInitialized = false;
@@ -187,6 +187,10 @@
   let searchVersion = 0;
   let slideVersion = 0;
   let dirty = false;
+  let lyricRevision = "";
+  let editingSession = 0;
+  const languageFilter = document.getElementById("result-language");
+  const songStatus = document.getElementById("song-status");
   const online = document.getElementById("search-online");
   const vaultOnly = document.getElementById("vault-only");
   let lastSearchedLyricQuery = "";
@@ -198,9 +202,21 @@
   let activeSetlistSource = null;
   let setlistRunning = false;
   let customRowCounter = 1;
+  let parseVersion = 0;
+  let parsedMessage = "";
+  let skippedLines = 0;
+  let choosingItem = null;
+  let choiceVersion = 0;
+  const chooser = document.getElementById("choose-song");
+  const choiceQuery = document.getElementById("choose-query");
+  const unfinished = document.getElementById("select-unfinished");
 
   // Tab 4 Slides state
   let currentSlidesData = [];
+  let previewSource = "";
+  let editedSlides = false;
+  const reviewAction = document.getElementById("review-action");
+  const restoreBulletin = document.getElementById("restore-bulletin");
 
 
   const SAMPLE_SLIDES_TEXT = [
@@ -362,6 +378,7 @@
     notice.textContent = issues.length ? issues.join(" ") + " Open Settings" : "";
     elements.stripVideosDir.textContent = health.active_videos_dir || "-";
     elements.stripAudioDir.textContent = health.active_audio_dir || "-";
+    updateSelectedFilenamePreview();
   }
 
   function applySettingsSummaryChips(settings) {
@@ -610,6 +627,33 @@
     el.className = `form-feedback ${type}`;
   }
 
+  function errorText(body, fallback) {
+    const detail = body?.detail;
+    if (Array.isArray(detail)) return detail.map(item => item.msg).filter(Boolean).join(" · ") || fallback;
+    return typeof detail === "string" && detail.trim() ? detail : fallback;
+  }
+
+  function markSong(unsaved, revision = lyricRevision) {
+    dirty = unsaved;
+    lyricRevision = revision;
+    songStatus.textContent = unsaved ? "Unsaved" : revision ? "Saved" : "";
+    songStatus.className = unsaved ? "warning" : "success";
+  }
+
+  function filterResults() {
+    let matches = 0;
+    for (const button of elements.lyricsResultsList.children) {
+      button.hidden = Boolean(languageFilter.value && button.dataset.language !== languageFilter.value);
+      if (!button.hidden) matches++;
+    }
+    elements.lyricsResultsCount.textContent = matches + (matches === 1 ? " match" : " matches");
+    elements.lyricsResultsList.scrollTop = 0;
+  }
+
+  function languageName(code) {
+    return Array.from(elements.lyricsLanguage.options).find(option => option.value === code)?.text || "Other";
+  }
+
   function getSourceMeta(source) {
     if (source === "vault") return { label: "Local Vault", cls: "source-vault" };
     if (source === "lrclib") return { label: "LRCLIB", cls: "source-lrclib" };
@@ -638,14 +682,17 @@
     }
 
     elements.lyricsResultsHeading.textContent = headingText;
-    elements.lyricsResultsCount.textContent = `${currentLyricResults.length} match${
-      currentLyricResults.length === 1 ? "" : "es"
-    }`;
+    const languages = new Set(currentLyricResults.map(item => item.language || "en"));
+    languageFilter.replaceChildren(new Option("All languages", ""));
+    for (const code of languages) languageFilter.add(new Option(languageName(code), code));
+    languageFilter.hidden = languages.size < 2;
 
-    currentLyricResults.forEach((item, index) => {
+    currentLyricResults.forEach((item) => {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "lyric-result-item";
+      btn.dataset.language = item.language || "en";
+      btn.setAttribute("aria-pressed", String(Boolean(lyricRevision && lyricRevision === item.revision)));
 
       const top = document.createElement("div");
       top.className = "lyric-result-top";
@@ -654,7 +701,7 @@
       titleSpan.className = "lyric-result-title";
       titleSpan.textContent = item.title;
 
-      const meta = getSourceMeta(item.source);
+      const meta = getSourceMeta(item.revision ? "vault" : item.source);
       const badge = document.createElement("span");
       badge.className = `source-tag ${meta.cls}`;
       badge.textContent = meta.label;
@@ -663,12 +710,10 @@
       top.appendChild(badge);
       btn.appendChild(top);
 
-      if (item.artist) {
-        const artistSpan = document.createElement("span");
-        artistSpan.className = "lyric-result-artist";
-        artistSpan.textContent = item.artist;
-        btn.appendChild(artistSpan);
-      }
+      const artistSpan = document.createElement("span");
+      artistSpan.className = "lyric-result-artist";
+      artistSpan.textContent = [item.artist, languageName(item.language)].filter(Boolean).join(" · ");
+      btn.appendChild(artistSpan);
 
       const snippetText =
         item.snippet ||
@@ -685,21 +730,26 @@
       }
 
       btn.addEventListener("click", () => {
-        Array.from(elements.lyricsResultsList.children).forEach((child, idx) => {
-          child.classList.toggle("is-selected", idx === index);
-        });
-        loadLyricIntoEditor(item);
+        if (loadLyricIntoEditor(item)) {
+          elements.lyricsTitle.focus({preventScroll: true});
+          document.querySelector(".lyrics-editor-shell").scrollIntoView({block: "nearest"});
+        }
       });
 
       elements.lyricsResultsList.appendChild(btn);
     });
 
     elements.lyricsResultsSection.classList.remove("hidden");
+    filterResults();
   }
 
   function loadLyricIntoEditor(item) {
     if (dirty && !globalThis.confirm("Replace the unsaved song in the editor?")) return;
-    dirty = false;
+    editingSession++;
+    markSong(!item.revision, item.revision || "");
+    Array.from(elements.lyricsResultsList.children).forEach((child, i) => {
+      child.setAttribute("aria-pressed", String(currentLyricResults[i] === item));
+    });
     elements.lyricsTitle.value = item.title || "";
     elements.lyricsArtist.value = item.artist || "";
     elements.lyricsLanguage.value = ["en", "tw", "ga", "ee", "other"].includes(item.language)
@@ -709,6 +759,7 @@
     activeLyricSource = item.source || "manual";
     setLyricsBanner(elements.lyricsActionFeedback, "", "");
     formatLyricsLive();
+    return true;
   }
 
   function renderSlideCards(slides) {
@@ -812,6 +863,7 @@
       return;
     }
     const version = ++searchVersion;
+    renderLyricResults([]);
     lastSearchedLyricQuery = query;
     setLyricsBanner(elements.lyricsWarning, "", "");
     setLyricsBanner(elements.lyricsError, "", "");
@@ -853,12 +905,14 @@
 
   async function handleBrowseVault() {
     const version = ++searchVersion;
+    renderLyricResults([]);
     setLyricsBanner(elements.lyricsWarning, "", "");
     setLyricsBanner(elements.lyricsError, "", "");
     elements.lyricsEmptyBridge.classList.add("hidden");
 
     try {
       const resp = await fetch("/api/lyrics/vault", { cache: "no-store" });
+      if (version !== searchVersion) return;
       if (!resp.ok) {
         setLyricsBanner(elements.lyricsError, "Could not read offline vault.", "error");
         return;
@@ -878,66 +932,119 @@
       const tagged = songs.map((s) => ({ ...s, source: "vault" }));
       renderLyricResults(tagged, "Recently saved · up to 200 songs");
     } catch (_err) {
+      if (version !== searchVersion) return;
       setLyricsBanner(elements.lyricsError, "Could not open the vault.", "error");
     }
   }
 
-  async function saveCurrentSongToVault({ silent = false } = {}) {
-    const rawLyrics = elements.lyricsRaw.value.trim();
-    if (!rawLyrics) {
-      if (!silent) {
-        setLyricsBanner(elements.lyricsActionFeedback, "Paste or enter lyrics before saving.", "error");
-      }
-      return null;
-    }
-
-    const fallbackTitle =
-      rawLyrics
-        .split(/\r?\n/)
-        .map((line) => line.trim())
-        .find((line) => line.length > 0 && !line.startsWith("[")) || "Untitled Song";
-    const title = elements.lyricsTitle.value.trim() || fallbackTitle.slice(0, 80);
+  function songPayload() {
+    const raw = elements.lyricsRaw.value.trim();
     if (!elements.lyricsTitle.value.trim()) {
-      elements.lyricsTitle.value = title;
+      const firstLine = raw.split(/\r?\n/).map(line => line.trim()).find(line => line && !line.startsWith("["));
+      elements.lyricsTitle.value = (firstLine || "Untitled Song").slice(0, 80);
     }
-
-    const payload = {
-      title,
+    return {
+      title: elements.lyricsTitle.value.trim(),
       artist: elements.lyricsArtist.value.trim(),
-      language: elements.lyricsLanguage.value || "en",
-      raw_lyrics: rawLyrics,
-      source: activeLyricSource || "manual",
+      language: elements.lyricsLanguage.value,
+      raw_lyrics: raw,
+      source: activeLyricSource,
+      expected_revision: lyricRevision,
     };
+  }
 
+  function compareSong(current, draft) {
+    const dialog = document.getElementById("song-conflict");
+    document.getElementById("conflict-explanation").textContent =
+      "The vault contains a different version of “" + current.title + "”. Check both versions before replacing it.";
+    for (const [id, item] of [["saved-words", current], ["edited-words", draft]]) {
+      document.getElementById(id).textContent =
+        [item.title, item.artist, languageName(item.language)].filter(Boolean).join(" · ") + "\n\n" + item.raw_lyrics;
+    }
+    dialog.returnValue = "cancel";
+    return new Promise(resolve => {
+      dialog.addEventListener("close", () => resolve(dialog.returnValue === "replace"), {once: true});
+      dialog.showModal();
+    });
+  }
+
+  async function storeSong({ exporting = false, copied = false } = {}) {
+    const feedback = elements.lyricsActionFeedback;
+    if (!elements.lyricsRaw.value.trim()) {
+      setLyricsBanner(feedback, "Enter lyrics first.", "error");
+      return;
+    }
+    const session = editingSession;
+    const payload = songPayload();
+    if (exporting) Object.assign(payload, {
+      strip_headers: elements.lyricsStripHeaders.checked,
+      slide_lines: getSelectedSlideLines(),
+      clean_caps_punctuation: elements.lyricsCleanCaps.checked,
+      ascii_fallback: elements.lyricsAsciiFallback.checked,
+    });
+    const unchanged = () => session === editingSession && payload.title === elements.lyricsTitle.value.trim()
+      && payload.artist === elements.lyricsArtist.value.trim() && payload.language === elements.lyricsLanguage.value
+      && payload.raw_lyrics === elements.lyricsRaw.value.trim();
+    const send = () => fetch(exporting ? "/api/lyrics/export" : "/api/lyrics/vault", {
+      method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(payload),
+    });
     try {
-      const resp = await fetch("/api/lyrics/vault", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const body = await resp.json();
-      if (!resp.ok) {
-        if (!silent) {
-          setLyricsBanner(elements.lyricsActionFeedback, body.detail || "Could not save song.", "error");
+      let resp = await send();
+      let body = await resp.json();
+      if (resp.status === 409 && body.current && unchanged()) {
+        markSong(true);
+        if (copied) {
+          setLyricsBanner(feedback, "Copied. Saved lyrics differ. Use Save to vault to compare them.", "warning");
+          return;
         }
-        return null;
+        if (!(await compareSong(body.current, payload))) {
+          setLyricsBanner(feedback, "Saved version kept. Your changes are still in the editor.", "warning");
+          return;
+        }
+        payload.expected_revision = body.current.revision;
+        resp = await send();
+        body = await resp.json();
       }
-      if (rawLyrics === elements.lyricsRaw.value.trim() && title === elements.lyricsTitle.value.trim()
-          && payload.artist === elements.lyricsArtist.value.trim() && payload.language === elements.lyricsLanguage.value) {
-        activeLyricSource = "vault";
-        dirty = false;
+      if (!resp.ok) {
+        if (session === editingSession) setLyricsBanner(feedback,
+          (copied ? "Copied. " : "") + errorText(body, "Check the vault and try again."), "warning");
+        return;
       }
-      await refreshVaultCount();
-      if (!silent) {
-        setLyricsBanner(elements.lyricsActionFeedback, `Saved "${body.title}" to offline vault.`, "success");
-        showToast("Saved to offline vault.", "ok");
-      }
-      return body;
-    } catch (_err) {
-      if (!silent) {
-        setLyricsBanner(elements.lyricsActionFeedback, "Error saving song to vault.", "error");
-      }
-      return null;
+      const saved = exporting ? body.song : body;
+      void refreshVaultCount();
+      if (session !== editingSession) return;
+      activeLyricSource = saved.source;
+      markSong(!unchanged(), saved.revision);
+      // A previous search still holds the old lyrics. Never re-open that snapshot.
+      renderLyricResults([]);
+      const message = exporting ? `Exported "${body.filename}" (${body.slide_count} slides) and saved to the vault.`
+        : copied ? "Copied and saved. Paste into EasyWorship with Ctrl + V."
+        : `Saved "${saved.title}" to the vault.`;
+      setLyricsBanner(feedback, dirty ? "Earlier version saved. Save your latest changes too." : message, "success");
+      showToast(dirty ? "New edits still need saving." : message, dirty ? "warning" : "ok");
+    } catch {
+      if (session === editingSession) setLyricsBanner(feedback,
+        (copied ? "Copied. " : "") + (exporting ? "Check the export folder and vault before retrying." :
+          "Could not confirm the vault save. Check the connection and retry."), "error");
+    }
+  }
+
+  function manualCopy(text) {
+    const field = document.getElementById("manual-words");
+    field.value = text;
+    document.getElementById("manual-copy").showModal();
+    field.select();
+  }
+
+  async function runSongAction(action) {
+    const buttons = [elements.btnLyricsCopy, elements.btnLyricsSave, elements.btnLyricsExport];
+    if (buttons.some(button => button.disabled)) return;
+    buttons.forEach(button => { button.disabled = true; });
+    setLyricsBanner(elements.lyricsActionFeedback, "", "");
+    try {
+      await action();
+    } finally {
+      buttons.forEach(button => { button.disabled = false; });
     }
   }
 
@@ -979,6 +1086,9 @@
       return;
     }
 
+    const session = editingSession;
+    const identity = [elements.lyricsTitle, elements.lyricsArtist, elements.lyricsLanguage];
+    const metadata = identity.map(field => field.value);
     const formatted = await formatLyricsLive();
     if (!formatted) {
       setLyricsBanner(elements.lyricsActionFeedback, "Lyrics changed or formatting failed. Check the preview and retry.", "error");
@@ -991,93 +1101,22 @@
       return;
     }
 
-    const copied = await copyTextToClipboard(textToCopy);
-    if (!copied) {
-      setLyricsBanner(
-        elements.lyricsActionFeedback,
-        "Browser blocked clipboard access. Please copy manually or use Export .txt.",
-        "error"
-      );
+    if (!(await copyTextToClipboard(textToCopy))) {
+      manualCopy(textToCopy);
       return;
     }
-
-    const saved = version === formatVersion && await saveCurrentSongToVault({ silent: true });
-    if (!saved) {
-      setLyricsBanner(elements.lyricsActionFeedback, "Copied to clipboard. Vault save incomplete. Check the song and save again.", "warning");
+    if (session !== editingSession || version !== formatVersion ||
+        identity.some((field, index) => metadata[index] !== field.value)) {
+      showToast("Copied the previous lyrics. Save your latest changes separately.", "warning");
       return;
     }
-    setLyricsBanner(
-      elements.lyricsActionFeedback,
-      "Copied! Paste into EasyWorship with Ctrl+V (auto-saved to offline vault).",
-      "success"
-    );
-    showToast("Copied! Paste into EasyWorship with Ctrl+V", "ok");
-  }
-
-  async function handleExportLyricsTxt() {
-    setLyricsBanner(elements.lyricsActionFeedback, "", "");
-    const rawLyrics = elements.lyricsRaw.value.trim();
-    if (!rawLyrics) {
-      setLyricsBanner(elements.lyricsActionFeedback, "Enter or select lyrics before exporting.", "error");
-      return;
-    }
-
-    const fallbackTitle =
-      rawLyrics
-        .split(/\r?\n/)
-        .map((line) => line.trim())
-        .find((line) => line.length > 0 && !line.startsWith("[")) || "Untitled Song";
-    const title = elements.lyricsTitle.value.trim() || fallbackTitle.slice(0, 80);
-    if (!elements.lyricsTitle.value.trim()) {
-      elements.lyricsTitle.value = title;
-    }
-
-    const payload = {
-      title,
-      artist: elements.lyricsArtist.value.trim(),
-      language: elements.lyricsLanguage.value || "en",
-      raw_lyrics: rawLyrics,
-      source: activeLyricSource || "manual",
-      strip_headers: elements.lyricsStripHeaders.checked,
-      slide_lines: getSelectedSlideLines(),
-      clean_caps_punctuation: elements.lyricsCleanCaps.checked,
-      ascii_fallback: elements.lyricsAsciiFallback.checked,
-    };
-
-    elements.btnLyricsExport.disabled = true;
-    try {
-      const resp = await fetch("/api/lyrics/export", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const body = await resp.json();
-      if (!resp.ok) {
-        setLyricsBanner(elements.lyricsActionFeedback, body.detail || "Export failed.", "error");
-        return;
-      }
-      if (rawLyrics === elements.lyricsRaw.value.trim() && title === elements.lyricsTitle.value.trim()
-          && payload.artist === elements.lyricsArtist.value.trim() && payload.language === elements.lyricsLanguage.value) {
-        activeLyricSource = "vault";
-        dirty = false;
-      }
-      await refreshVaultCount();
-      setLyricsBanner(
-        elements.lyricsActionFeedback,
-        `Exported "${body.filename}" (${body.slide_count} slides) and saved to offline vault.`,
-        "success"
-      );
-      showToast(`Exported ${body.filename}`, "ok");
-    } catch (_err) {
-      setLyricsBanner(elements.lyricsActionFeedback, "Could not export the lyrics.", "error");
-    } finally {
-      elements.btnLyricsExport.disabled = false;
-    }
+    await storeSong({copied: true});
   }
 
   function clearLyricsEditor() {
     if (dirty && !globalThis.confirm("Discard unsaved lyrics and start a new song?")) return;
-    dirty = false;
+    editingSession++;
+    markSong(false, "");
     searchVersion++;
     renderLyricResults([]);
     elements.lyricsEmptyBridge.classList.add("hidden");
@@ -1096,10 +1135,10 @@
   }
 
   function triggerLyricVideoEmergencyBridge() {
-    const query = (lastSearchedLyricQuery || elements.lyricsQueryInput.value || "").trim();
+    const query = (elements.lyricsQueryInput.value || lastSearchedLyricQuery || "").trim();
     if (!query) return;
     switchTab("media");
-    elements.mediaQueryInput.value = `${query} lyric video`;
+    elements.mediaQueryInput.value = (query.slice(0, 228) + " lyric video").trim();
     updateMediaInputMode();
     lookupMediaQuery();
   }
@@ -1140,15 +1179,64 @@
     elements.btnMediaLookup.textContent = urlMode ? "Check link" : "Search YouTube";
   }
 
+  function parseTime(value) {
+    const parts = /^(?:(\d{1,2}):)?(\d{1,2}):([0-5]\d)(?:\.(\d{1,3}))?$/.exec(value);
+    if (!parts || (parts[1] && Number(parts[2]) > 59)) return NaN;
+    return Number(parts[1] || 0) * 3600 + Number(parts[2]) * 60 + Number(parts[3]) +
+      Number("0." + (parts[4] || "0"));
+  }
+
+  function clipRange(start, end, duration) {
+    const from = start ? parseTime(start) : 0;
+    const to = end ? parseTime(end) : duration || null;
+    if (Number.isNaN(from) || Number.isNaN(to)) {
+      return {error: "Use minutes and seconds (01:30) or hours, minutes and seconds (1:02:30).",
+        start: Number.isNaN(from)};
+    }
+    if (duration && from >= duration) return {error: "Start before the end of this track.", start: true};
+    if (to !== null && to <= from) return {error: "End time must be later than start time."};
+    if (duration && to > duration) return {error: "End time exceeds the track length."};
+    return {seconds: to === null ? null : to - from};
+  }
+
+  function renderTrim() {
+    const start = elements.mediaStart.value.trim();
+    const end = elements.mediaEnd.value.trim();
+    const range = clipRange(start, end, selectedMedia?.duration);
+    const status = document.getElementById("trim-status");
+    document.getElementById("trim-bar").hidden = !start && !end;
+    status.className = range.error ? "error" : "success";
+    const seconds = range.seconds;
+    const ms = Math.round((seconds || 0) * 1000);
+    const length = Math.floor(ms / 60000) + ":" + String(Math.floor(ms / 1000) % 60).padStart(2, "0")
+      + (ms % 1000 ? "." + String(ms % 1000).padStart(3, "0") : "");
+    status.textContent = range.error || (seconds === null ? "From " + start + " to the end" : "Clip length " + length);
+    for (const field of [elements.mediaStart, elements.mediaEnd]) {
+      field.setAttribute("aria-invalid", String(Boolean(range.error && field === (range.start ? elements.mediaStart : elements.mediaEnd))));
+    }
+    return range;
+  }
+
+  function resetTrim() {
+    elements.mediaStart.value = "";
+    elements.mediaEnd.value = "";
+    renderTrim();
+  }
+
   function updateSelectedFilenamePreview() {
     if (!selectedMedia) return;
     const ext = elements.mediaPreset.value === "mp3" ? ".mp3" : ".mp4";
+    const folder = ext === ".mp3" ? elements.stripAudioDir : elements.stripVideosDir;
+    document.getElementById("media-route").textContent = "Save to " + folder.textContent;
+    elements.selectedMediaThumbFallback.textContent = ext.slice(1).toUpperCase();
     const base = selectedMedia.sanitized_filename || sanitizePreviewName(selectedMedia.title);
     elements.selectedMediaFilename.textContent = `${base}${ext}`;
   }
 
   function selectMediaItem(item) {
+    if (selectedMedia && selectedMedia.url !== item.url) resetTrim();
     selectedMedia = item;
+    renderTrim();
     elements.selectedMediaTitle.textContent = item.title || "Untitled Media";
     elements.selectedMediaChannel.textContent = item.channel
       ? `${item.channel} \u2022 ${item.duration_text || "--:--"}`
@@ -1161,6 +1249,7 @@
   }
 
   function clearSelectedMedia() {
+    if (selectedMedia) resetTrim();
     selectedMedia = null;
     elements.mediaSelectedCard.classList.add("hidden");
     renderSearchResults(currentResults);
@@ -1179,25 +1268,16 @@
       currentResults.length === 1 ? "" : "s"
     }`;
 
-    currentResults.forEach((item) => {
+    currentResults.forEach((item, index) => {
       const card = document.createElement("article");
       card.className = "result-card";
       if (selectedMedia && selectedMedia.url === item.url) {
         card.classList.add("is-selected");
       }
 
-      const thumbWrap = document.createElement("div");
-      thumbWrap.className = "media-thumb-wrap";
-
-      const fallback = document.createElement("div");
-      fallback.className = "thumb-fallback";
-      fallback.textContent = "VIDEO";
-      thumbWrap.appendChild(fallback);
-
-      const dur = document.createElement("span");
-      dur.className = "duration-tag";
-      dur.textContent = item.duration_text || "--:--";
-      thumbWrap.appendChild(dur);
+      const rank = document.createElement("span");
+      rank.className = "rank";
+      rank.textContent = String(index + 1).padStart(2, "0");
 
       const body = document.createElement("div");
       body.className = "result-body";
@@ -1209,7 +1289,7 @@
 
       const channelEl = document.createElement("p");
       channelEl.className = "result-channel";
-      channelEl.textContent = item.channel || "YouTube";
+      channelEl.textContent = [item.channel || "YouTube", item.duration_text].filter(Boolean).join(" · ");
 
       const actions = document.createElement("div");
       actions.className = "result-actions";
@@ -1217,29 +1297,18 @@
       const btnSelect = document.createElement("button");
       btnSelect.type = "button";
       btnSelect.className = "btn btn-secondary btn-sm";
-      btnSelect.textContent = "Select";
+      const chosen = item.url === selectedMedia?.url;
+      btnSelect.textContent = chosen ? "Selected" : "Choose";
+      btnSelect.setAttribute("aria-pressed", String(chosen));
+      btnSelect.setAttribute("aria-label", btnSelect.textContent + " " + item.title);
       btnSelect.addEventListener("click", () => {
         selectMediaItem(item);
-        elements.mediaSelectedCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        elements.mediaSelectedCard.scrollIntoView({block: "nearest"});
+        elements.btnMediaDrop.focus({preventScroll:true});
       });
-
-      const btnDrop = document.createElement("button");
-      btnDrop.type = "button";
-      btnDrop.className = "btn btn-primary btn-sm";
-      btnDrop.textContent = "Download";
-      btnDrop.addEventListener("click", () => {
-        selectMediaItem(item);
-        startMediaDownload(item);
-      });
-
       actions.appendChild(btnSelect);
-      actions.appendChild(btnDrop);
-      body.appendChild(titleEl);
-      body.appendChild(channelEl);
-      body.appendChild(actions);
-
-      card.appendChild(thumbWrap);
-      card.appendChild(body);
+      body.append(titleEl, channelEl);
+      card.append(rank, body, actions);
       elements.mediaResultsGrid.appendChild(card);
     });
 
@@ -1257,7 +1326,11 @@
     clearSelectedMedia();
     renderSearchResults([]);
     const urlMode = isUrlInput(raw);
-    elements.mediaQueryInput.readOnly = true;
+    if (raw.length > (urlMode ? 4096 : 240)) {
+      setMediaError(urlMode ? "Use a shorter link." : "Use up to 240 characters for a search.");
+      return;
+    }
+    const version = ++mediaLookupVersion;
     elements.btnMediaLookup.disabled = true;
     elements.btnMediaLookup.textContent = urlMode ? "Inspecting..." : "Searching...";
 
@@ -1269,8 +1342,9 @@
           body: JSON.stringify({ url: raw }),
         });
         const body = await resp.json();
+        if (version !== mediaLookupVersion) return;
         if (!resp.ok) {
-          setMediaError(body.detail || "Unable to inspect that URL.");
+          setMediaError(errorText(body, "Unable to check that link."));
           return;
         }
         renderSearchResults([]);
@@ -1280,8 +1354,9 @@
           cache: "no-store",
         });
         const body = await resp.json();
+        if (version !== mediaLookupVersion) return;
         if (!resp.ok) {
-          setMediaError(body.detail || "YouTube search failed.");
+          setMediaError(errorText(body, "YouTube search failed."));
           return;
         }
         if (!body.results || !body.results.length) {
@@ -1292,11 +1367,12 @@
         renderSearchResults(body.results);
       }
     } catch (_err) {
-      setMediaError("Could not reach local media service.");
+      if (version === mediaLookupVersion) setMediaError("Search failed. Check the connection and try again.");
     } finally {
-      elements.mediaQueryInput.readOnly = false;
-      elements.btnMediaLookup.disabled = false;
-      updateMediaInputMode();
+      if (version === mediaLookupVersion) {
+        elements.btnMediaLookup.disabled = false;
+        updateMediaInputMode();
+      }
     }
   }
 
@@ -1377,7 +1453,7 @@
       elements.mediaProgressResult.textContent = evt.error || "Download failed.";
       elements.mediaProgressResult.className = "progress-result err";
       elements.btnMediaDrop.disabled = false;
-      showToast("Media drop failed.", "err");
+      showToast("Download failed. Check the message above.", "err");
     }
   }
 
@@ -1393,6 +1469,11 @@
     }
 
     setMediaError("");
+    const range = renderTrim();
+    if (range.error) {
+      (range.start ? elements.mediaStart : elements.mediaEnd).focus();
+      return;
+    }
     closeActiveStream();
 
     const preset = elements.mediaPreset.value;
@@ -1408,6 +1489,7 @@
     elements.btnMediaDrop.disabled = true;
     elements.mediaProgressCard.classList.remove("hidden", "is-complete", "is-error");
     elements.mediaProgressResult.classList.add("hidden");
+    elements.mediaProgressCard.scrollIntoView({block:"nearest"});
     elements.mediaProgressTitle.textContent = `${item.title} (${preset.toUpperCase()})`;
     updateProgressUi({ status: "Searching", percent: 0, speed: "" }, preset);
 
@@ -1433,6 +1515,7 @@
       offerStop("media", body.job_id);
 
       source.onmessage = (messageEvent) => {
+        if (activeEventSource !== source) return;
         try {
           const evt = JSON.parse(messageEvent.data);
           updateProgressUi(evt, preset);
@@ -1490,6 +1573,63 @@
     elements.setlistError.className = "form-feedback error";
   }
 
+  function allowedRow(item) {
+    return item.kind === "song" || !vaultOnly.checked;
+  }
+
+  function resetMatch(item) {
+    item.in_vault = false;
+    item.vault_song_id = null;
+    item.chosen_revision = null;
+    item.vault_title = null;
+  }
+
+  function addChoice(song, item) {
+    const select = document.createElement("button");
+    select.type = "button";
+    select.className = "lyric-result-item";
+    const label = document.createElement("strong");
+    label.textContent = [song.title, song.artist, languageName(song.language)].filter(Boolean).join(" · ");
+    const words = document.createElement("span");
+    words.className = "lyric-result-snippet";
+    words.textContent = song.raw_lyrics.slice(0, 220);
+    select.append(label, words);
+    select.addEventListener("click", () => {
+      if (!setlistItems.includes(item) || setlistRunning) return;
+      item.title = song.title;
+      item.in_vault = true;
+      item.vault_song_id = song.id;
+      item.chosen_revision = song.revision;
+      item.vault_title = song.artist || song.title;
+      item.checked = true;
+      delete setlistResultMap[item.id];
+      chooser.close();
+      renderSetlistChecklist();
+      elements.setlistChecklistRows.children[setlistItems.indexOf(item)].querySelector(".setlist-check").focus();
+    });
+    document.getElementById("choices").appendChild(select);
+  }
+
+  async function findChoices(event) {
+    event?.preventDefault();
+    const version = ++choiceVersion;
+    const info = document.getElementById("choose-info");
+    const item = choosingItem;
+    document.getElementById("choices").replaceChildren();
+    info.textContent = "Checking the vault…";
+    try {
+      const resp = await fetch("/api/lyrics/vault?q=" + encodeURIComponent(choiceQuery.value.trim()));
+      if (!resp.ok) throw new Error();
+      const songs = await resp.json();
+      if (choiceVersion !== version || !chooser.open) return;
+      info.textContent = songs.length ? "Select the right arrangement for this row." :
+        "No saved matches. Try a chorus or save the song in Lyrics Rescue first.";
+      songs.forEach(song => addChoice(song, item));
+    } catch {
+      if (version === choiceVersion) info.textContent = "Could not open the vault. Try again.";
+    }
+  }
+
   function updateSetlistSummary() {
     const total = setlistItems.length;
     const checked = setlistItems.filter((i) => i.checked).length;
@@ -1498,7 +1638,22 @@
     elements.setlistSummary.textContent = `${checked} of ${total} selected \u2022 ${songs} song${
       songs === 1 ? "" : "s"
     }, ${media} media link${media === 1 ? "" : "s"}`;
-    elements.btnSetlistRun.disabled = setlistRunning || checked === 0;
+    const changed = parsedMessage !== elements.setlistRaw.value.trim();
+    elements.btnSetlistRun.disabled = setlistRunning || changed || checked === 0;
+    elements.btnSetlistAddRow.disabled = setlistRunning || total >= 60;
+    elements.btnSetlistSelectAll.textContent = vaultOnly.checked ? "Select songs" : "Select all";
+    const done = setlistItems.filter(i => setlistResultMap[i.id]?.status === "done").length;
+    const retryable = setlistItems.filter(i => allowedRow(i) && setlistResultMap[i.id]?.status !== "done");
+    unfinished.hidden = !done || !retryable.length || setlistRunning;
+    document.getElementById("setlist-notes").textContent = [
+      skippedLines ? skippedLines + " message lines skipped. Check for missing songs." : "",
+      vaultOnly.checked && media ? "Media links are paused in Vault only." : "",
+      done ? done + " ready. Completed items stay available when you retry." : "",
+    ].filter(Boolean).join(" ");
+    document.getElementById("setlist-run-hint").textContent = changed
+      ? "Message changed. Review it again or restore the original to keep this checklist."
+      : vaultOnly.checked ? "Only selected songs will be checked and exported offline."
+      : "Missing titles and selected links may be sent to online services.";
   }
 
   function getSetlistStatusBadge(res) {
@@ -1540,7 +1695,7 @@
       checkbox.type = "checkbox";
       checkbox.className = "setlist-check";
       checkbox.checked = Boolean(item.checked);
-      checkbox.disabled = setlistRunning;
+      checkbox.disabled = setlistRunning || !allowedRow(item);
       checkbox.setAttribute("aria-label", `Select item ${index + 1}`);
       checkbox.addEventListener("change", () => {
         item.checked = checkbox.checked;
@@ -1553,10 +1708,10 @@
       modeSelect.className = "input";
       modeSelect.disabled = setlistRunning;
       [
-        { value: "song", label: "Song (Lyrics)" },
-        { value: "720p", label: "Video 720p (MP4)" },
-        { value: "1080p", label: "Video 1080p (MP4)" },
-        { value: "mp3", label: "Audio Only (MP3)" },
+        { value: "song", label: "Song lyrics" },
+        { value: "720p", label: "720p video" },
+        { value: "1080p", label: "1080p video" },
+        { value: "mp3", label: "MP3 audio" },
       ].forEach((opt) => {
         const option = document.createElement("option");
         option.value = opt.value;
@@ -1565,11 +1720,14 @@
       });
       modeSelect.value = item.kind === "song" ? "song" : item.preset || "720p";
       modeSelect.addEventListener("change", () => {
+        resetMatch(item);
+        delete setlistResultMap[item.id];
         if (modeSelect.value === "song") {
           item.kind = "song";
         } else {
           item.kind = "media";
           item.preset = modeSelect.value;
+          if (vaultOnly.checked) item.checked = false;
         }
         renderSetlistChecklist();
       });
@@ -1578,13 +1736,14 @@
       titleInput.type = "text";
       titleInput.setAttribute("aria-label", `Title for item ${index + 1}`);
       titleInput.className = "input";
+      titleInput.maxLength = 300;
       titleInput.value = item.title || "";
       titleInput.disabled = setlistRunning;
       titleInput.placeholder =
         item.kind === "song" ? "Song title or chorus line..." : "Optional title override...";
       titleInput.addEventListener("input", () => {
         item.title = titleInput.value;
-        item.in_vault = false;
+        resetMatch(item);
       });
 
       const removeBtn = document.createElement("button");
@@ -1673,7 +1832,7 @@
       if (item.kind === "song") {
         const vaultTag = document.createElement("span");
         vaultTag.className = `source-tag ${item.in_vault ? "source-vault" : "source-lrclib"}`;
-        vaultTag.textContent = item.in_vault ? "In vault" : vaultOnly.checked ? "Check vault" : "Online lookup";
+        vaultTag.textContent = item.chosen_revision ? "Selected · " + item.vault_title : item.in_vault ? "In vault" : vaultOnly.checked ? "Check vault" : "Online lookup";
         badgesWrap.appendChild(vaultTag);
       } else {
         const folderTag = document.createElement("span");
@@ -1704,10 +1863,12 @@
         const btnOpen = document.createElement("button");
         btnOpen.type = "button";
         btnOpen.className = "btn btn-secondary btn-sm";
-        btnOpen.textContent = "Open in Lyrics Editor";
+        btnOpen.textContent = "Open in Lyrics Rescue";
         btnOpen.addEventListener("click", () => {
-          switchTab("lyrics");
-          loadLyricIntoEditor(res.song);
+          if (loadLyricIntoEditor(res.song)) {
+            switchTab("lyrics");
+            elements.lyricsTitle.focus();
+          }
         });
 
         const btnCopy = document.createElement("button");
@@ -1715,17 +1876,21 @@
         btnCopy.className = "btn btn-primary btn-sm";
         btnCopy.textContent = "Copy for EasyWorship";
         btnCopy.addEventListener("click", async () => {
-          const ok = await copyTextToClipboard(res.formatted_text || res.song.raw_lyrics || "");
+          if (!res.formatted_text) {
+            showToast("Open the song in Lyrics Rescue to check slide breaks.", "err");
+            return;
+          }
+          const ok = await copyTextToClipboard(res.formatted_text);
           if (ok) {
             showToast("Copied! Paste into EasyWorship with Ctrl+V", "ok");
           } else {
-            showToast("Clipboard blocked by browser.", "err");
+            manualCopy(res.formatted_text);
           }
         });
 
         actionsWrap.appendChild(btnOpen);
         actionsWrap.appendChild(btnCopy);
-      } else if (res && item.kind === "song" && res.status === "needs_review") {
+      } else if (!vaultOnly.checked && res && item.kind === "song" && res.status === "needs_review") {
         const btnBridge = document.createElement("button");
         btnBridge.type = "button";
         btnBridge.className = "btn btn-warning btn-sm";
@@ -1734,13 +1899,25 @@
           const q = (item.title || "").trim();
           if (!q) return;
           switchTab("media");
-          elements.mediaQueryInput.value = `${q} lyric video`;
+          elements.mediaQueryInput.value = (q.slice(0, 228) + " lyric video").trim();
           updateMediaInputMode();
           lookupMediaQuery();
         });
         actionsWrap.appendChild(btnBridge);
       }
 
+      if (item.kind === "song" && !setlistRunning) {
+        const choose = document.createElement("button");
+        choose.className = "btn btn-secondary btn-sm choose-version";
+        choose.textContent = "Choose from vault";
+        choose.addEventListener("click", () => {
+          choosingItem = item;
+          choiceQuery.value = item.title.slice(0, 240);
+          chooser.showModal();
+          void findChoices();
+        });
+        actionsWrap.appendChild(choose);
+      }
       footer.appendChild(badgesWrap);
       footer.appendChild(actionsWrap);
       row.appendChild(footer);
@@ -1751,7 +1928,11 @@
       row.addEventListener("input", event => {
         if (event.target === checkbox) return;
         delete setlistResultMap[item.id];
-        footer.hidden = true;
+        badgesWrap.replaceChildren();
+        for (const action of actionsWrap.querySelectorAll("button:not(.choose-version)")) action.remove();
+        row.classList.add("edited");
+        row.classList.remove("status-cancelled");
+        updateSetlistSummary();
         row.classList.remove("status-done", "status-error", "status-needs_review");
       });
       elements.setlistChecklistRows.appendChild(row);
@@ -1768,8 +1949,11 @@
       return;
     }
 
+    if (setlistItems.length && !globalThis.confirm("Replace the current checklist and results with a fresh review?")) return;
+    const version = ++parseVersion;
+    elements.setlistChecklistCard.inert = true;
     elements.btnSetlistParse.disabled = true;
-    elements.btnSetlistParse.textContent = "Parsing...";
+    elements.btnSetlistParse.textContent = "Checking songs…";
     try {
       const resp = await fetch("/api/setlist/parse", {
         method: "POST",
@@ -1777,12 +1961,16 @@
         body: JSON.stringify({ raw_text: rawText }),
       });
       const body = await resp.json();
+      if (parseVersion !== version) return;
       if (!resp.ok) {
-        setSetlistError(body.detail || "Could not parse setlist.");
+        setSetlistError(errorText(body, "Could not read this setlist."));
         return;
       }
 
+      parsedMessage = rawText;
+      skippedLines = body.skipped_lines || 0;
       setlistItems = body.items || [];
+      for (const item of setlistItems) if (!allowedRow(item)) item.checked = false;
       setlistResultMap = {};
       elements.setlistBatchProgress.classList.add("hidden");
       if (!setlistItems.length) {
@@ -1791,15 +1979,26 @@
         return;
       }
       renderSetlistChecklist();
+      elements.setlistChecklistCard.scrollIntoView({block:"start"});
     } catch (_err) {
-      setSetlistError("Could not reach Sidekick. Check the connection and retry.");
+      if (parseVersion === version) setSetlistError("Could not reach Sidekick. Check the connection and retry.");
     } finally {
-      elements.btnSetlistParse.disabled = false;
-      elements.btnSetlistParse.textContent = "Review setlist";
+      if (parseVersion === version) finishParsing();
     }
   }
 
+  function finishParsing() {
+    parseVersion++;
+    elements.setlistChecklistCard.inert = false;
+    elements.btnSetlistParse.disabled = setlistRunning;
+    elements.btnSetlistParse.textContent = "Review setlist";
+    updateSetlistSummary();
+  }
+
   function handleClearSetlist() {
+    if (setlistRunning || (setlistItems.length && !globalThis.confirm("Clear this message, checklist and results?"))) return;
+    finishParsing();
+    parsedMessage = "";
     closeSetlistStream();
     setlistRunning = false;
     elements.setlistRaw.value = "";
@@ -1811,6 +2010,7 @@
   }
 
   function handleAddSetlistRow() {
+    if (setlistItems.length >= 60) return;
     const id = `custom-${customRowCounter++}`;
     setlistItems.push({
       id,
@@ -1825,6 +2025,7 @@
       in_vault: false,
     });
     renderSetlistChecklist();
+    elements.setlistChecklistRows.lastElementChild.querySelector('input[type="text"]').focus();
   }
 
   function updateBatchProgressUi(evt) {
@@ -1841,9 +2042,10 @@
 
     (evt.items || []).forEach((itemRes) => {
       setlistResultMap[itemRes.id] = itemRes;
-      if (itemRes.kind === "song" && itemRes.status === "done") {
-        const match = setlistItems.find((row) => row.id === itemRes.id);
-        if (match) match.in_vault = true;
+      const match = setlistItems.find(row => row.id === itemRes.id);
+      if (match && itemRes.status === "done") {
+        match.checked = false;
+        if (itemRes.kind === "song") match.in_vault = true;
       }
     });
 
@@ -1854,7 +2056,9 @@
       if (evt.status === "cancelled") {
         elements.setlistBatchStatus.textContent = `Stopped after ${completed} of ${total} items`;
       } else {
-        showToast("Setlist prep batch finished.", "ok");
+        const ready = evt.items.filter(i => i.status === "done").length;
+        elements.setlistBatchStatus.textContent = ready + " ready · " + (total - ready) + " to review";
+        showToast(elements.setlistBatchStatus.textContent, ready === total ? "ok" : "warning");
       }
     }
     renderSetlistChecklist();
@@ -1873,25 +2077,39 @@
       elements.setlistError.scrollIntoView({block:"nearest"});
       return;
     }
+    for (const item of confirmed) {
+      const error = item.kind === "media"
+        ? !isUrlInput(item.url) ? "Paste a link before preparing this item." : clipRange(item.start_time, item.end_time).error
+        : !item.title.trim() ? "Enter a song title." : "";
+      if (error) {
+        const index = setlistItems.indexOf(item);
+        setSetlistError("Item " + (index + 1) + ". " + error);
+        elements.setlistError.scrollIntoView({block:"nearest"});
+        return;
+      }
+    }
+    if (!vaultOnly.checked && !globalThis.confirm("Allow online searches for missing songs and download checked media?")) return;
     closeSetlistStream();
     setlistRunning = true;
-    setlistResultMap = {};
+    finishParsing();
     renderSetlistChecklist();
 
     try {
       const resp = await fetch("/api/setlist/run", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items: setlistItems, vault_only: vaultOnly.checked }),
+        body: JSON.stringify({ items: confirmed, vault_only: vaultOnly.checked }),
       });
       const body = await resp.json();
       if (!resp.ok) {
         setlistRunning = false;
-        setSetlistError(body.detail || "Could not start setlist batch.");
+        setSetlistError(errorText(body, "Could not start preparing the setlist."));
         renderSetlistChecklist();
         return;
       }
 
+      for (const item of confirmed) delete setlistResultMap[item.id];
+      renderSetlistChecklist();
       elements.setlistBatchProgress.classList.remove("hidden");
       elements.setlistBatchStatus.textContent = `Starting prep batch (${body.total} items)...`;
       elements.setlistBatchCounts.textContent = `0 / ${body.total}`;
@@ -1902,6 +2120,7 @@
       offerStop("setlist", body.job_id);
 
       source.onmessage = (messageEvent) => {
+        if (source !== activeSetlistSource) return;
         try {
           const evt = JSON.parse(messageEvent.data);
           updateBatchProgressUi(evt);
@@ -2013,22 +2232,54 @@
     }
   }
 
+  function setReviewAction(ready) {
+    elements.btnSlidesGenerate.disabled = !ready;
+    reviewAction.textContent = ready ? "Build PowerPoint" : "Check edits";
+  }
+
   function invalidateSlides() {
     slideVersion++;
     currentSlidesData = [];
-    elements.btnSlidesGenerate.disabled = true;
+    editedSlides = false;
+    previewSource = "";
+    restoreBulletin.hidden = true;
+    setReviewAction(false);
+    elements.slidesPreviewGrid.replaceChildren();
     elements.slidesPreviewCard.classList.add("hidden");
     elements.slidesOutputBox.classList.add("hidden");
   }
 
-  function renderSlidePreview(preview) {
-    elements.btnSlidesGenerate.disabled = !preview.template_ok || !preview.slides.length;
+  function requireReview() {
+    slideVersion++;
+    setReviewAction(false);
+    elements.slidesOutputBox.classList.add("hidden");
+    const changed = previewSource !== elements.slidesRawText.value;
+    const hasPreview = currentSlidesData.length > 0;
+    restoreBulletin.hidden = !hasPreview || !changed;
+    elements.slidesPreviewCard.classList.toggle("hidden", !hasPreview || changed);
+    elements.slidesWarningsBox.classList.add("hidden");
+    setSlidesBanner(elements.slidesFeedback, !hasPreview ? "" : changed
+      ? "Bulletin changed. Preview the new text or restore your previous slides."
+      : "Check edits before building the PowerPoint.", "warning");
+  }
+
+  function allowReplacement(action) {
+    return (!elements.slidesRawText.value.trim() && !currentSlidesData.length) ||
+      globalThis.confirm(action + " This replaces the current bulletin and any slide edits.");
+  }
+
+  function renderSlidePreview(preview, fromEditedSlides = false) {
+    editedSlides = fromEditedSlides && editedSlides;
+    previewSource = elements.slidesRawText.value;
+    restoreBulletin.hidden = true;
+    setReviewAction(preview.template_ok && preview.slides.length > 0);
     currentSlidesData = (preview.slides || []).map((s) => ({
       ...s,
       details: Array.isArray(s.details) ? [...s.details] : [],
     }));
     elements.slidesPreviewCard.classList.remove("hidden");
-    elements.slidesPreviewSummary.textContent = `${currentSlidesData.length} total slides \u2022 ${preview.prayer_slide_count} prayer deck, ${preview.confession_slide_count} confessions deck`;
+    const counts = [preview.prayer_slide_count + " prayer slides", preview.confession_slide_count + " confession slides"];
+    elements.slidesPreviewSummary.textContent = currentSlidesData.length + " slides · " + counts.join(" · ");
 
     // Warnings panel
     const warnings = preview.warnings || [];
@@ -2037,12 +2288,27 @@
     if (warnings.length) {
       elements.slidesWarningsBox.classList.add("has-warnings");
       const heading = document.createElement("strong");
-      heading.textContent = `${warnings.length} Pre-Build Warning${warnings.length === 1 ? "" : "s"}`;
+      heading.textContent = warnings.length === 1 ? "1 item to check" : warnings.length + " items to check";
       const ul = document.createElement("ul");
       ul.className = "slides-warnings-list";
       warnings.forEach((w) => {
         const li = document.createElement("li");
-        li.textContent = w;
+        const number = Number(/^Slide (\d+) /.exec(w)?.[1]);
+        if (number && currentSlidesData[number - 1]) {
+          const jump = document.createElement("button");
+          jump.className = "warning-jump";
+          jump.textContent = w;
+          jump.addEventListener("click", () => {
+            const card = elements.slidesPreviewGrid.children[number - 1];
+            card.scrollIntoView({block:"center"});
+            const field = w.includes("service date") ? '[id^="preview-slide-date-"]'
+              : w.includes("KJV") ? '[id^="preview-slide-ref-"]' : "textarea,input";
+            (card.querySelector(field) || card).focus({preventScroll:true});
+          });
+          li.appendChild(jump);
+        } else {
+          li.textContent = w;
+        }
         ul.appendChild(li);
       });
       elements.slidesWarningsBox.appendChild(heading);
@@ -2065,6 +2331,8 @@
     currentSlidesData.forEach((slide, idx) => {
       const card = document.createElement("article");
       card.className = "deck-slide-card";
+      card.tabIndex = -1;
+      if (warnings.some(w => w.startsWith("Slide " + (idx + 1) + " "))) card.classList.add("needs-check");
 
       const head = document.createElement("div");
       head.className = "deck-slide-head";
@@ -2109,7 +2377,7 @@
 
         const dateField = document.createElement("label");
         dateField.className = "field";
-        dateField.innerHTML = "<span>Date</span>";
+        dateField.innerHTML = "<span>Service date</span>";
         const dateInput = document.createElement("input");
         dateInput.type = "text";
         dateInput.className = "input";
@@ -2217,6 +2485,7 @@
     const payload = {
       template_path: elements.slidesTemplateSelect.value || null,
     };
+    if (!fromEditedSlides && editedSlides && !globalThis.confirm("Rebuild from the bulletin and discard your slide edits?")) return;
     if (fromEditedSlides && currentSlidesData.length) {
       payload.slides = currentSlidesData;
       payload.raw_text = elements.slidesRawText.value;
@@ -2234,8 +2503,12 @@
     }
 
     const version = ++slideVersion;
-    elements.btnSlidesGenerate.disabled = true;
+    setReviewAction(false);
     elements.btnSlidesPreview.disabled = true;
+    elements.btnSlidesRecheck.disabled = true;
+    elements.btnSlidesSample.disabled = true;
+    elements.btnSlidesUploadPdf.disabled = true;
+    reviewAction.disabled = true;
     try {
       const resp = await fetch("/api/slides/preview", {
         method: "POST",
@@ -2243,16 +2516,22 @@
         body: JSON.stringify(payload),
       });
       const body = await resp.json();
+      if (version !== slideVersion) return;
       if (!resp.ok) {
-        setSlidesBanner(elements.slidesFeedback, body.detail || "Preview failed.", "error");
+        setSlidesBanner(elements.slidesFeedback, errorText(body, "Preview failed."), "error");
+        elements.slidesFeedback.scrollIntoView({block:"nearest"});
         return;
       }
-      if (version !== slideVersion) return;
-      renderSlidePreview(body);
-    } catch (_err) {
-      setSlidesBanner(elements.slidesFeedback, "Could not reach Sidekick. Check the connection and retry.", "error");
+      renderSlidePreview(body, fromEditedSlides);
+      elements.slidesPreviewCard.scrollIntoView({block:"start"});
+    } catch {
+      if (version === slideVersion) setSlidesBanner(elements.slidesFeedback, "Could not check the slides. Please retry.", "error");
     } finally {
       elements.btnSlidesPreview.disabled = false;
+      elements.btnSlidesRecheck.disabled = false;
+      elements.btnSlidesSample.disabled = false;
+      elements.btnSlidesUploadPdf.disabled = false;
+      reviewAction.disabled = false;
     }
   }
 
@@ -2268,21 +2547,16 @@
       split_decks: elements.slideCfgSplitDecks.checked,
     };
 
-    if (currentSlidesData.length) {
-      payload.slides = currentSlidesData;
-      payload.raw_text = elements.slidesRawText.value;
-    } else if (elements.slidesRawText.value.trim()) {
-      payload.raw_text = elements.slidesRawText.value;
-    } else {
-      setSlidesBanner(
-        elements.slidesFeedback,
-        "Upload a bulletin PDF or paste order-of-service text first.",
-        "error"
-      );
-      return;
-    }
-
+    if (!currentSlidesData.length || elements.btnSlidesGenerate.disabled || previewSource !== elements.slidesRawText.value) return;
+    payload.slides = currentSlidesData;
+    payload.raw_text = previewSource;
     elements.btnSlidesGenerate.disabled = true;
+    reviewAction.disabled = true;
+    reviewAction.textContent = "Building…";
+    elements.btnSlidesRecheck.disabled = true;
+    elements.btnSlidesPreview.disabled = true;
+    elements.btnSlidesUploadPdf.disabled = true;
+    elements.btnSlidesSample.disabled = true;
     elements.btnSlidesGenerate.textContent = "Building PowerPoint…";
     try {
       const resp = await fetch("/api/slides/generate", {
@@ -2292,7 +2566,8 @@
       });
       const body = await resp.json();
       if (!resp.ok) {
-        setSlidesBanner(elements.slidesFeedback, body.detail || "Failed to generate .pptx.", "error");
+        setSlidesBanner(elements.slidesFeedback, errorText(body, "Could not build the presentation."), "error");
+        elements.slidesFeedback.scrollIntoView({block:"nearest"});
         return;
       }
 
@@ -2313,11 +2588,17 @@
         elements.slidesOutputBox.appendChild(line);
       });
       elements.slidesOutputBox.classList.remove("hidden");
+      elements.slidesOutputBox.scrollIntoView({block:"center"});
       showToast(`Generated ${body.files.map((f) => f.filename).join(", ")}`, "ok");
     } catch (_err) {
       setSlidesBanner(elements.slidesFeedback, "Could not reach Sidekick. Check the connection and retry.", "error");
     } finally {
-      if (version === slideVersion) elements.btnSlidesGenerate.disabled = false;
+      if (version === slideVersion) setReviewAction(true);
+      elements.btnSlidesRecheck.disabled = false;
+      elements.btnSlidesPreview.disabled = false;
+      elements.btnSlidesUploadPdf.disabled = false;
+      elements.btnSlidesSample.disabled = false;
+      reviewAction.disabled = false;
       elements.btnSlidesGenerate.textContent = "Build PowerPoint";
     }
   }
@@ -2325,38 +2606,58 @@
   async function handlePdfUpload() {
     const file = elements.slidesPdfFile.files && elements.slidesPdfFile.files[0];
     if (!file) return;
+    if (!allowReplacement("Open this PDF?")) {
+      elements.slidesPdfFile.value = "";
+      return;
+    }
     setSlidesBanner(elements.slidesFeedback, "", "");
-
     const formData = new FormData();
     formData.append("file", file);
-
+    formData.append("template_path", elements.slidesTemplateSelect.value);
+    const previousName = elements.slidesDeckName.value;
+    const label = [...elements.btnSlidesUploadPdf.childNodes];
     const version = ++slideVersion;
     elements.btnSlidesUploadPdf.disabled = true;
-    elements.btnSlidesUploadPdf.textContent = "Parsing PDF...";
+    elements.btnSlidesUploadPdf.textContent = "Reading PDF…";
+    elements.btnSlidesPreview.disabled = true;
+    elements.btnSlidesRecheck.disabled = true;
+    elements.btnSlidesSample.disabled = true;
+    reviewAction.disabled = true;
+    const previousReady = !elements.btnSlidesGenerate.disabled;
+    elements.btnSlidesGenerate.disabled = true;
+    let loaded = false;
     try {
       const resp = await fetch("/api/slides/parse-pdf", {
         method: "POST",
         body: formData,
       });
       const body = await resp.json();
+      if (version !== slideVersion) return;
       if (!resp.ok) {
-        setSlidesBanner(elements.slidesFeedback, body.detail || "Could not parse PDF.", "error");
+        setSlidesBanner(elements.slidesFeedback, errorText(body, "Could not read PDF."), "error");
         return;
       }
-      if (version !== slideVersion) return;
       const stem = file.name.replace(/\.pdf$/i, "");
-      if (stem) {
+      if (stem && previousName === elements.slidesDeckName.value) {
         elements.slidesDeckName.value = stem;
       }
       elements.slidesRawText.value = body.raw_text || "";
       renderSlidePreview(body);
+      loaded = true;
+      elements.slidesOutputBox.classList.add("hidden");
+      elements.slidesPreviewCard.scrollIntoView({block:"start"});
       showToast(`Loaded ${file.name}`, "ok");
     } catch (_err) {
-      setSlidesBanner(elements.slidesFeedback, "Network error uploading PDF.", "error");
+      if (version === slideVersion) setSlidesBanner(elements.slidesFeedback, "Could not load the PDF. Try pasting its text.", "error");
     } finally {
       elements.slidesPdfFile.value = "";
       elements.btnSlidesUploadPdf.disabled = false;
-      elements.btnSlidesUploadPdf.textContent = "Upload Bulletin PDF";
+      elements.btnSlidesUploadPdf.replaceChildren(...label);
+      elements.btnSlidesPreview.disabled = false;
+      elements.btnSlidesRecheck.disabled = false;
+      elements.btnSlidesSample.disabled = false;
+      reviewAction.disabled = false;
+      if (!loaded && version === slideVersion) setReviewAction(previousReady);
     }
   }
 
@@ -2380,8 +2681,8 @@
         return;
       }
       renderTemplatesSelect(await (await fetch("/api/slides/templates")).json());
-      invalidateSlides();
       elements.slidesTemplateSelect.value = body.path;
+      requireReview();
       showToast(`Uploaded template: ${body.name}`, "ok");
     } catch (_err) {
       setSlidesBanner(elements.slidesFeedback, "Error uploading template.", "error");
@@ -2423,14 +2724,14 @@
       if (!resp.ok) {
         const msg = Array.isArray(body.detail)
           ? body.detail.map((entry) => entry.msg).join("; ")
-          : body.detail || "Could not save slide config.";
+          : body.detail || "Could not save slide settings.";
         setSlidesBanner(elements.slideConfigFeedback, msg, "error");
         return;
       }
-      invalidateSlides();
+      requireReview();
       populateSlideConfigForm(body);
       setSlidesBanner(elements.slideConfigFeedback, "Slide settings saved.", "success");
-      showToast("Slide config saved.", "ok");
+      showToast("Slide settings saved.", "ok");
     } catch (_err) {
       setSlidesBanner(elements.slideConfigFeedback, "Could not save slide settings.", "error");
     } finally {
@@ -2440,6 +2741,7 @@
 
   async function handleSaveCorrections() {
     setSlidesBanner(elements.slidesCorrectionsFeedback, "", "");
+    if (editedSlides && !globalThis.confirm("Save corrections and reset the edited preview?")) return;
     elements.btnSaveCorrections.disabled = true;
     try {
       const resp = await fetch("/api/slides/corrections", {
@@ -2470,7 +2772,9 @@
   }
 
   function clearSlidesWorkspace() {
+    if (!allowReplacement("Clear this service?")) return;
     invalidateSlides();
+    elements.slidesDeckName.value = elements.slidesDeckName.defaultValue;
     elements.slidesRawText.value = "";
     currentSlidesData = [];
     elements.slidesPreviewCard.classList.add("hidden");
@@ -2570,19 +2874,26 @@
     elements.btnUpdateYtDlp.addEventListener("click", handleUpdateYtDlp);
 
     // Tab 3 Setlist events
+    document.getElementById("choose-form").addEventListener("submit", findChoices);
+    choiceQuery.addEventListener("input", () => {
+      choiceVersion++;
+      document.getElementById("choices").replaceChildren();
+      document.getElementById("choose-info").textContent = "Press Enter to search.";
+    });
+    unfinished.addEventListener("click", () => {
+      setlistItems.forEach(item => { item.checked = allowedRow(item) && setlistResultMap[item.id]?.status !== "done"; });
+      renderSetlistChecklist();
+    });
     elements.setlistRaw.addEventListener("input", () => {
-      if (setlistItems.length) {
-        setlistItems = [];
-        setlistResultMap = {};
-        renderSetlistChecklist();
-        setSetlistError("Message changed. Review the setlist again.");
-      }
+      finishParsing();
+      setSetlistError(setlistItems.length && elements.setlistRaw.value.trim() !== parsedMessage
+        ? "Message changed. Review again to replace the checklist, or undo to keep it." : "");
     });
     elements.btnSetlistParse.addEventListener("click", handleParseSetlist);
     elements.btnSetlistClear.addEventListener("click", handleClearSetlist);
     elements.btnSetlistSelectAll.addEventListener("click", () => {
       setlistItems.forEach((i) => {
-        i.checked = true;
+        i.checked = allowedRow(i);
       });
       renderSetlistChecklist();
     });
@@ -2601,6 +2912,9 @@
     elements.btnSlidesUploadTemplate.addEventListener("click", () => elements.slidesTemplateFile.click());
     elements.slidesTemplateFile.addEventListener("change", handleTemplateUpload);
     elements.btnSlidesSample.addEventListener("click", () => {
+      if (!allowReplacement("Load the sample?")) return;
+      invalidateSlides();
+      elements.slidesDeckName.value = "IPHC Sample";
       elements.slidesRawText.value = SAMPLE_SLIDES_TEXT;
       handlePreviewSlides({ fromEditedSlides: false });
     });
@@ -2630,19 +2944,45 @@
       help.showModal();
       help.querySelector(".modal-body").scrollTop = 0;
     });
-    elements.lyricsQueryInput.addEventListener("input", () => { searchVersion++; });
+    languageFilter.addEventListener("change", filterResults);
+    document.getElementById("close-results").addEventListener("click", () => {
+      renderLyricResults([]);
+      elements.lyricsQueryInput.focus();
+    });
+    elements.lyricsQueryInput.addEventListener("input", () => {
+      searchVersion++;
+      renderLyricResults([]);
+      elements.lyricsEmptyBridge.classList.add("hidden");
+    });
     online.addEventListener("click", handleLyricsSearch);
-    vaultOnly.addEventListener("change", renderSetlistChecklist);
-    elements.slidesRawText.addEventListener("input", invalidateSlides);
-    elements.slidesTemplateSelect.addEventListener("change", invalidateSlides);
-    elements.slidesPreviewGrid.addEventListener("input", () => {
-      slideVersion++;
-      elements.btnSlidesGenerate.disabled = true;
-      elements.slidesOutputBox.classList.add("hidden");
-      setSlidesBanner(elements.slidesFeedback, "Re-check edits before building the deck.", "warning");
+    vaultOnly.addEventListener("change", () => {
+      for (const item of setlistItems) if (!allowedRow(item)) item.checked = false;
+      setSetlistError("");
+      renderSetlistChecklist();
+    });
+    elements.slidesRawText.addEventListener("input", requireReview);
+    elements.slidesTemplateSelect.addEventListener("change", requireReview);
+    elements.slidesPreviewGrid.addEventListener("input", event => {
+      editedSlides = true;
+      event.target.closest(".deck-slide-card").classList.remove("needs-check");
+      requireReview();
+    });
+    restoreBulletin.addEventListener("click", () => {
+      if (!globalThis.confirm("Discard changes to the bulletin text and restore your previous slide edits?")) return;
+      elements.slidesRawText.value = previewSource;
+      requireReview();
+      elements.slidesPreviewCard.scrollIntoView({block:"start"});
+    });
+    document.getElementById("back-to-bulletin").addEventListener("click", () => elements.slidesRawText.focus());
+    reviewAction.addEventListener("click", () => {
+      if (elements.btnSlidesGenerate.disabled) elements.btnSlidesRecheck.click();
+      else elements.btnSlidesGenerate.click();
     });
     for (const input of [elements.lyricsRaw, elements.lyricsTitle, elements.lyricsArtist, elements.lyricsLanguage]) {
-      input.addEventListener("input", () => { dirty = true; });
+      input.addEventListener("input", () => {
+        markSong(true);
+        setLyricsBanner(elements.lyricsActionFeedback, "", "");
+      });
     }
     document.getElementById("letters").addEventListener("click", event => {
       if (!event.target.matches("button")) return;
@@ -2687,12 +3027,20 @@
     elements.lyricsCleanCaps.addEventListener("change", formatLyricsLive);
     elements.lyricsAsciiFallback.addEventListener("change", formatLyricsLive);
     elements.btnLyricsClear.addEventListener("click", clearLyricsEditor);
-    elements.btnLyricsCopy.addEventListener("click", handleCopyForEasyWorship);
-    elements.btnLyricsExport.addEventListener("click", handleExportLyricsTxt);
-    elements.btnLyricsSave.addEventListener("click", () => saveCurrentSongToVault({ silent: false }));
+    elements.btnLyricsCopy.addEventListener("click", () => runSongAction(handleCopyForEasyWorship));
+    elements.btnLyricsExport.addEventListener("click", () => runSongAction(() => storeSong({exporting:true})));
+    elements.btnLyricsSave.addEventListener("click", () => runSongAction(storeSong));
 
     // Tab 2 Media events
+    document.getElementById("reset-trim").addEventListener("click", () => {
+      resetTrim();
+      elements.mediaStart.focus();
+    });
+    for (const input of [elements.mediaStart, elements.mediaEnd]) input.addEventListener("input", renderTrim);
     elements.mediaQueryInput.addEventListener("input", () => {
+      mediaLookupVersion++;
+      elements.btnMediaLookup.disabled = false;
+      setMediaError("");
       updateMediaInputMode();
       clearSelectedMedia();
       renderSearchResults([]);

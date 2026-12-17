@@ -410,6 +410,7 @@ class LyricsEngine:
             results.append(
                 LyricsSearchItem(
                     id=row["id"],
+                    revision=row["revision"],
                     title=row["title"],
                     artist=row["artist"],
                     language=row["language"],
@@ -487,6 +488,7 @@ class LyricsEngine:
                 language=request.language,
                 raw_lyrics=request.raw_lyrics,
                 source=request.source,
+                expected_revision=request.expected_revision,
             )
         else:
             saved_row = existing_song

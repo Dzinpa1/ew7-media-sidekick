@@ -65,6 +65,7 @@ def save_vault_song(
         language=payload.language,
         raw_lyrics=payload.raw_lyrics,
         source=payload.source,
+        expected_revision=payload.expected_revision,
     )
     return VaultSongResponse(**saved)
 

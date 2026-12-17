@@ -40,7 +40,7 @@ All paths below start with /api. JSON is the default. Multipart endpoints expect
 | GET /lyrics/vault, /lyrics/vault/count | Recent 200 or up to 50 filtered with q. The count endpoint returns the full total. |
 | GET /lyrics/search?q= | Explicit online request with local results, LRCLIB, then DDGS on a miss. Providers can fail independently of the vault. |
 | POST /lyrics/vault, /lyrics/format, /lyrics/export | Upsert original text, format only, or upsert and deliver UTF-8 text with two LF characters between slides |
-| GET /media/search?q=, POST /media/inspect | Top five YouTube results or public link metadata. Client renders local placeholders for thumbnails. |
+| GET /media/search?q=, POST /media/inspect | Top five YouTube results or public link metadata. The browser uses local graphics and shows the selected recording before download. |
 | POST /media/download | Validate link, trim and preset. Return job_id. |
 | POST /setlist/parse, /setlist/run | Offline checklist or run checked items sequentially. Send vault_only=true for offline mode. The browser defaults to true, the API default remains false for older clients. |
 | POST /media/cancel/{job_id}, /setlist/cancel/{job_id} | Request a stop. A 202 acknowledges the request. Check the final snapshot for the outcome. A finished job returns 409. A batch stops after the current item. |
@@ -49,7 +49,13 @@ All paths below start with /api. JSON is the default. Multipart endpoints expect
 | GET /slides/templates, POST /slides/templates/upload | List or validate and save a custom PPTX under data/templates |
 | POST /slides/parse-pdf, /slides/preview, /slides/generate | Parse a text PDF, check supplied text or edited slides, or build combined or split decks |
 
-Expect 400 for workflow errors, 401 for unpaired LAN clients, 403 for origin or administration restrictions, 404 for an unknown job, 409 for capacity or maintenance conflicts, 413 for oversized uploads, 422 for validation, 423 for deck delivery issues, 503 for unavailable tools or storage and 504 for tool timeout. Check the response content type before parsing. The updater can return a structured offline or error result with HTTP 200.
+### Protecting an operator’s work
+
+- Vault records carry a `revision` derived from the ID, title, artist, language and original words. Browser saves and exports send `expected_revision`. An empty string protects a new draft from overwriting different content. A matching revision permits replacement. Identical content succeeds without rewriting the record. SQLite checks this within the write transaction. A stale replacement returns HTTP 409 with `detail` and `current`. Review the current song before retrying with its revision. Legacy clients omitting this field or sending null retain unconditional upsert behavior. This adds no schema migration or version history.
+- A setlist selection pairs `vault_song_id` and `chosen_revision`. Processing verifies the saved title and revision before using that arrangement. A mismatch requires review. The parser distinguishes clips by URL and time range. Each line can carry one range. The browser retains completed rows during retries in the current checklist.
+- PDF preview accepts the selected `template_path` as a multipart form field alongside the PDF. Check edits after changing a reference or the date. The previous preview is held in browser memory while editing the source text. Reloading discards it.
+
+Expect 400 for workflow errors, 401 for unpaired LAN clients, 403 for origin or administration restrictions, 404 for an unknown job, 409 for stale song edits, capacity or maintenance conflicts, 413 for oversized uploads, 422 for validation, 423 for deck delivery issues, 503 for unavailable tools or storage and 504 for tool timeout. Check the response content type before parsing. The updater can return a structured offline or error result with HTTP 200.
 
 ## Runtime limits and trust
 
@@ -71,4 +77,4 @@ set "BOOTH_PYTHON=%CD%\.venv\Scripts\python.exe"
 py scripts\check_booth.py
 ```
 
-The browser run uses a disposable data directory, disables HTTP caching and blocks requests outside its temporary loopback server. It exercises dark and light themes, all four tabs, help, all three settings categories, enlarged lyrics, clipboard, vault lookup, setlist review and offline deck generation. Check the [deployment guide](DEPLOYMENT_GUIDE.md) for the Windows hardware rehearsal. A green test run alone cannot confirm driver, network, antivirus or live EasyWorship behavior.
+The browser run uses a disposable data directory, disables HTTP caching and blocks requests outside its temporary loopback server. It exercises dark and light themes, all four tabs, help, all three settings categories, enlarged lyrics, clipboard fallback, vault lookup, setlist retries, slide recovery and offline deck generation. Media selection and trim checks use a local fixture. A separate simultaneous-save check expects one HTTP 409 and allows only its corresponding console diagnostic. Check the [deployment guide](DEPLOYMENT_GUIDE.md) for the Windows hardware rehearsal. A green test run alone cannot confirm driver, network, antivirus or live EasyWorship behavior.

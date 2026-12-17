@@ -352,3 +352,114 @@ def test_bad_media_job_id_does_not_clean_unowned_folder(booth, monkeypatch):
     with pytest.raises(media.MediaEngineError):
         engine.execute_download_sync(url="https://example.org/a", preset="720p", job_id="../data")
     assert mgr.config_path.exists()
+
+
+@pytest.mark.parametrize("endpoint", ["vault", "export"])
+def test_versioned_vault_never_silently_overwrites(booth, endpoint):
+    manager, state, client = booth
+    song = {"title": "Mɛkra", "raw_lyrics": "Ɔhene", "language": "tw", "expected_revision": ""}
+    first = client.post("/api/lyrics/vault", json=song).json()
+    assert first["revision"] == client.get("/api/lyrics/vault?q=Mekra").json()[0]["revision"]
+    update = dict(song, expected_revision=first["revision"], raw_lyrics="Newest verse")
+    latest = client.post("/api/lyrics/vault", json=update).json()
+    assert first["revision"] != latest["revision"]
+    for token in ("", first["revision"]):
+        attempt = dict(song, expected_revision=token, title="Mekra", raw_lyrics="Other verse")
+        response = client.post("/api/lyrics/" + endpoint, json=attempt)
+        assert response.status_code == 409
+        assert response.json()["current"] == latest
+    assert not list(manager.exports_dir.glob("*.txt"))
+    assert state.vault.count_songs() == 1
+    accepted = client.post("/api/lyrics/" + endpoint, json=dict(attempt, expected_revision=latest["revision"]))
+    assert accepted.status_code == 200
+    assert state.vault.get_song(first["id"])["raw_lyrics"] == "Other verse"
+
+
+def test_two_operators_edit_same_song(booth):
+    from app.database import SongConflict
+
+    _, state, _ = booth
+    vault = state.vault
+    first = vault.upsert_song(title="Aseda", raw_lyrics="First", expected_revision="")
+    assert vault.upsert_song(title="Aseda", raw_lyrics="First", expected_revision="") == first
+
+    def save(i):
+        try:
+            vault.upsert_song(title="Aseda", raw_lyrics=str(i), expected_revision=first["revision"])
+            return True
+        except SongConflict:
+            return False
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        assert sum(pool.map(save, range(6))) == 1
+    assert vault.count_songs() == 1
+
+
+@pytest.mark.parametrize("change", ["none", "updated", "different_title", "wrong_id"])
+def test_setlist_selected_arrangement_must_match(booth, monkeypatch, change):
+    manager, state, _ = booth
+    monkeypatch.setattr(state.lyrics_engine, "search_lyrics", lambda *_: pytest.fail("Online request"))
+    first = state.vault.upsert_song(title="Aseda", artist="Youth", raw_lyrics="Selected arrangement")
+    second = state.vault.upsert_song(title="Aseda", artist="Choir", raw_lyrics="Different arrangement")
+    row = SetlistItem(id="item-1", kind="song", title="Aseda",
+                      vault_song_id=first["id"], chosen_revision=first["revision"])
+    if change == "updated":
+        state.vault.upsert_song(title="Aseda", artist="Youth", raw_lyrics="New words")
+    if change == "different_title":
+        row.title = "Another song"
+    if change == "wrong_id":
+        row.vault_song_id = second["id"]
+    batch = state.setlist_engine.start_batch([row], vault_only=True)
+    with batch.condition:
+        assert batch.condition.wait_for(lambda: batch.done, timeout=3)
+        result = batch.items[0]
+        if change == "none":
+            assert result.status == "done"
+            assert result.song.artist == "Youth"
+            assert result.formatted_text == "Selected arrangement"
+        else:
+            assert result.status == "needs_review"
+            assert not list(manager.exports_dir.glob("*.txt"))
+
+
+def test_bad_whatsapp_trim_never_downloads_full_track(booth, monkeypatch):
+    _, state, _ = booth
+    monkeypatch.setattr(state.media_engine, "execute_download_sync", lambda **_: pytest.fail("Unexpected download"))
+    parsed = state.setlist_engine.parse("Intro 02:15 - 01:20 https://example.org/song")
+    assert (parsed.items[0].start_time, parsed.items[0].end_time) == ("02:15", "01:20")
+    batch = state.setlist_engine.start_batch(parsed.items)
+    with batch.condition:
+        assert batch.condition.wait_for(lambda: batch.done, timeout=3)
+        assert batch.items[0].status == "error"
+        assert "timestamp" in batch.items[0].message
+
+
+def test_pdf_respects_chosen_template_and_flags_blank_date(booth, monkeypatch):
+    _, state, client = booth
+    service = state.slide_service
+    monkeypatch.setattr(service, "extract_pdf_text", lambda _: "SERMON OF THE WEEK\nTitle: Joy\n1. Pray for peace.")
+    template = service.get_default_template_path()
+    uploaded = service.save_uploaded_template("Choir.pptx", template.read_bytes())
+    response = client.post("/api/slides/parse-pdf", files={"file": ("Sunday.pdf", b"example")},
+                           data={"template_path": uploaded.path})
+    assert response.status_code == 200
+    preview = response.json()
+    assert preview["template_path"] == uploaded.path
+    assert any("service date missing" in w for w in preview["warnings"])
+    preview["slides"][0]["date"] = "13 December 2026"
+    checked = client.post("/api/slides/preview", json={"slides": preview["slides"]})
+    assert checked.status_code == 200
+    assert not any("service date missing" in w for w in checked.json()["warnings"])
+
+
+def test_repeat_link_keeps_separate_clips(booth):
+    _, state, _ = booth
+    link = "https://example.org/medley"
+    items = state.setlist_engine.parse(
+        f"{link} 00:10.500 - 00:32.250\n{link} 01:30 - 02:00\n{link} 01:30 - 02:00"
+    ).items
+    assert [(row.start_time, row.end_time) for row in items] == [
+        ("00:10.500", "00:32.250"), ("01:30", "02:00")
+    ]
+    with pytest.raises(SetlistEngineError, match="own line"):
+        state.setlist_engine.parse(f"{link} 00:10 - 00:32 and 01:30 - 02:00")

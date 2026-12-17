@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, File, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 
 from app.models import (
     CorrectionsResponse,
@@ -82,6 +82,7 @@ def upload_template(
 @router.post("/parse-pdf", response_model=SlidePreviewResponse)
 def parse_bulletin_pdf(
     file: UploadFile = File(...),
+    template_path: str | None = Form(None),
     svc: SlideGeneratorService = Depends(get_slide_service),
 ) -> SlidePreviewResponse:
     """Parse an uploaded order-of-service PDF and return slide preview + warnings."""
@@ -89,7 +90,7 @@ def parse_bulletin_pdf(
     if not fname.endswith(".pdf"):
         raise SlideGeneratorError("Please upload a valid .pdf bulletin file.", 400)
     raw_text = svc.extract_pdf_text(read_upload(file))
-    return svc.preview_slides(SlidePreviewRequest(raw_text=raw_text))
+    return svc.preview_slides(SlidePreviewRequest(raw_text=raw_text, template_path=template_path))
 
 
 @router.post("/preview", response_model=SlidePreviewResponse)

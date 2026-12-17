@@ -893,6 +893,7 @@ input[type="checkbox"] {
   padding: 16px;
   text-align: left;
 }
+.lyric-result-item[aria-pressed="true"],
 .lyric-result-item:hover,
 .result-card:hover,
 .result-card.is-selected {
@@ -921,6 +922,70 @@ input[type="checkbox"] {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+.lyric-result-item[aria-pressed="true"] {
+  background: var(--tint);
+}
+.lyric-result-item,
+.source-tag {
+  overflow-wrap: anywhere;
+}
+.lyric-result-top .source-tag {
+  flex: none;
+}
+#song-status {
+  font-weight: 500;
+  font-size: 0.76rem;
+  margin-left: 4px;
+}
+#lyrics-results-count {
+  margin-right: auto;
+}
+#result-language {
+  width: auto;
+  min-height: 36px;
+  padding-block: 6px;
+  font-size: 0.84rem;
+}
+#choose-song .modal-body {
+  padding-top: 0;
+}
+#choose-song .lyric-result-item {
+  background: var(--well);
+}
+#choose-info:empty,
+#setlist-notes:empty,
+.setlist-row-footer:has(.setlist-row-badges:empty):has(
+    .setlist-row-actions:empty
+  ) {
+  display: none;
+}
+#song-conflict {
+  width: min(860px, 95vw);
+}
+#song-conflict .modal-body,
+#manual-copy .modal-body {
+  max-height: 88dvh;
+}
+.compare-lyrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.compare-lyrics pre {
+  background: var(--well);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px;
+  margin-top: 9px;
+  white-space: pre-wrap;
+  overflow: auto;
+  max-height: 36dvh;
+  font: inherit;
+  line-height: 1.65;
+}
+#manual-words {
+  line-height: 1.65;
 }
 .emergency-bridge,
 .lyrics-results-wrap {
@@ -1020,15 +1085,38 @@ input[type="checkbox"] {
   border-radius: 9px;
   overflow: hidden;
 }
-.media-thumb,
-.thumb-fallback {
-  height: 100%;
-  width: 100%;
-  object-fit: cover;
+.media-thumb-wrap {
   display: grid;
   place-items: center;
-  color: var(--muted);
-  font-weight: 630;
+  background: linear-gradient(130deg, #122b44, #1e5b63);
+  color: #83f5db;
+}
+.wave {
+  width: 78%;
+  margin-bottom: 14px;
+}
+.thumb-fallback {
+  position: absolute;
+  bottom: 8px;
+  left: 11px;
+  letter-spacing: 0.06em;
+  color: white;
+  font-weight: 650;
+  font-size: 0.775rem;
+}
+#trim-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  background: var(--well);
+  border-radius: 10px;
+  padding: 6px 12px;
+  font-size: 0.88rem;
+}
+.input[aria-invalid="true"] {
+  border-color: var(--bad);
 }
 .duration-tag {
   position: absolute;
@@ -1043,7 +1131,7 @@ input[type="checkbox"] {
 .results-grid {
   display: grid;
   gap: 14px;
-  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  grid-template-columns: minmax(0, 1fr);
 }
 .result-card,
 .setlist-row,
@@ -1053,16 +1141,39 @@ input[type="checkbox"] {
   border-radius: 11px;
   box-shadow: none;
 }
-.result-card,
-.result-body {
-  display: flex;
-  flex-direction: column;
+.result-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  padding: 12px 15px;
+}
+.result-card .rank {
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  font-size: 0.82rem;
+  font-weight: 620;
+  font-variant-numeric: tabular-nums;
+  background: var(--raised);
+  color: var(--sub);
+  height: 39px;
+  width: 39px;
+}
+.result-card.is-selected .rank,
+.result-card.is-selected button {
+  color: var(--accent);
+  background: var(--tint);
+}
+.result-card .btn {
+  min-height: 40px;
+  min-width: 86px;
 }
 .result-body {
-  flex: 1;
+  gap: 4px;
 }
-.result-actions {
-  margin-top: auto;
+.result-title {
+  margin: 0;
+  font-size: 0.91rem;
 }
 .result-title,
 .progress-status {
@@ -1138,6 +1249,33 @@ input[type="checkbox"] {
 .setlist-row-footer {
   justify-content: space-between;
 }
+.setlist-row:is(.status-needs_review, .status-error),
+.deck-slide-card.needs-check {
+  border-color: color-mix(in srgb, var(--warn) 66%, var(--line));
+}
+.setlist-row.status-done {
+  border-left: 3px solid var(--accent);
+}
+.setlist-row.status-running {
+  border-color: var(--accent);
+}
+.setlist-row .btn-secondary,
+.setlist-run-footer .btn-secondary {
+  border-color: var(--edge);
+}
+.setlist-row-badges {
+  flex: 1 1 300px;
+}
+.setlist-row .setlist-row-msg {
+  font-size: 0.815rem;
+}
+.setlist-row-main .btn {
+  font-size: 1.25rem;
+  min-width: 38px;
+}
+.setlist-row-main .btn:hover {
+  color: var(--bad);
+}
 .setlist-row.is-unchecked {
   background: none;
 }
@@ -1210,6 +1348,37 @@ input[type="checkbox"] {
 .input-color {
   padding: 3px;
   height: 43px;
+}
+.warning-jump {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 4px;
+  text-align: left;
+  padding-block: 6px;
+  overflow-wrap: anywhere;
+}
+.warning-jump:hover {
+  text-decoration-style: solid;
+}
+#slides-preview-card,
+#setlist-checklist-card {
+  scroll-margin-block: 16px;
+}
+.deck-slide-card:focus-within {
+  border-color: var(--accent);
+}
+.review-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+#restore-bulletin {
+  align-self: flex-start;
+  border-color: var(--edge);
 }
 .slides-warnings-list {
   padding-left: 18px;
@@ -1720,6 +1889,56 @@ legend {
   }
 }
 @media (max-width: 560px) {
+  .compare-lyrics {
+    grid-template-columns: 1fr;
+  }
+  .compare-lyrics pre {
+    max-height: 22dvh;
+  }
+  .result-card {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 12px;
+    gap: 8px;
+  }
+  .result-card .rank {
+    display: none;
+  }
+  .result-card .btn {
+    min-width: auto;
+  }
+  .setlist-row-actions .btn,
+  .review-footer .btn {
+    flex: auto;
+  }
+  .setlist-row-actions {
+    width: 100%;
+  }
+  .setlist-toolbar {
+    flex-wrap: wrap;
+  }
+  .setlist-row .setlist-row-badges:empty {
+    display: none;
+  }
+  .setlist-row .setlist-row-actions:empty {
+    display: none;
+  }
+  #song-status {
+    display: block;
+    margin: 0;
+  }
+  #media-selected-card .selected-media-layout {
+    grid-template-columns: 1fr;
+  }
+  .media-thumb-wrap {
+    max-height: 110px;
+    width: 100%;
+    aspect-ratio: auto;
+  }
+  .wave {
+    width: 150px;
+    padding-block: 12px;
+  }
+
   :root {
     --space: 14px;
     --radius: 13px;

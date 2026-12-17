@@ -10,7 +10,7 @@ import uuid
 from dataclasses import dataclass, field
 
 from app.config import ConfigManager
-from app.database import SongsVault, fold_for_search
+from app.database import SongConflict, SongsVault, fold_for_search
 from app.models import (
     LyricsExportRequest,
     LyricsFormatRequest,
@@ -41,7 +41,7 @@ LEADING_LIST_MARKER_RE = re.compile(
     r"^\s*(?:(?:\d{1,2}|[a-zA-Z])[.)\]]\s+|\d{1,2}\s*[-–—]\s+|[-*•▪▫◦‣➤►➔👉🎵🎶🎤🙏🔥✨✅▶️–—]+\s*)+"
 )
 INLINE_TIME_RANGE_RE = re.compile(
-    r"\(?\s*(\d{1,2}:\d{2}(?::\d{2})?)\s*(?:[-–—]|to)\s*(\d{1,2}:\d{2}(?::\d{2})?)\s*\)?",
+    r"\(?\s*(\d{1,2}:\d{2}(?::\d{2})?(?:\.\d{1,3})?)\s*(?:[-–—]|to)\s*(\d{1,2}:\d{2}(?::\d{2})?(?:\.\d{1,3})?)\s*\)?",
     re.IGNORECASE,
 )
 
@@ -196,7 +196,7 @@ def parse_whatsapp_setlist(
     default_loudnorm = settings.default_loudnorm
 
     items: list[SetlistItem] = []
-    seen_urls: set[str] = set()
+    seen_clips: set[tuple[str, str | None, str | None]] = set()
     seen_songs: set[str] = set()
     skipped_lines = 0
     counter = 0
@@ -216,14 +216,13 @@ def parse_whatsapp_setlist(
             non_url_text = URL_RE.sub(" ", line)
             start_hint: str | None = None
             end_hint: str | None = None
-            time_match = INLINE_TIME_RANGE_RE.search(non_url_text)
-            if time_match:
-                cand_start, cand_end = time_match.group(1), time_match.group(2)
-                try:
-                    validate_trim_range(cand_start, cand_end)
-                    start_hint, end_hint = cand_start, cand_end
-                except MediaEngineError:
-                    pass
+            ranges = INLINE_TIME_RANGE_RE.findall(non_url_text)
+            if len(ranges) > 1:
+                raise SetlistEngineError("Put each clip on its own line with the link and one time range.", 422)
+            if ranges:
+                # Keep invalid ranges visible for correction. Dropping them would
+                # silently turn a requested excerpt into the entire recording.
+                start_hint, end_hint = ranges[0]
                 non_url_text = INLINE_TIME_RANGE_RE.sub(" ", non_url_text)
 
             label_hint = _clean_candidate_text(non_url_text)
@@ -235,11 +234,13 @@ def parse_whatsapp_setlist(
 
             for raw_url in urls:
                 clean_url = raw_url.rstrip(").,;!?]}>")
-                if not clean_url or clean_url in seen_urls:
+                clip = (clean_url, start_hint, end_hint)
+                if not clean_url or clip in seen_clips:
+                    skipped_lines += int(len(urls) == 1)
                     continue
                 if counter >= 60:
                     raise SetlistEngineError("Use up to 60 entries at a time.", 422)
-                seen_urls.add(clean_url)
+                seen_clips.add(clip)
                 counter += 1
                 items.append(
                     SetlistItem(
@@ -437,6 +438,9 @@ class SetlistEngine:
                         self._process_song_item(item, res_slot, batch.vault_only)
                     else:
                         self._process_media_item(batch.job_id, idx, item, res_slot)
+                except SongConflict:
+                    res_slot.status = "needs_review"
+                    res_slot.message = "A saved version changed. Choose the song again."
                 except (MediaEngineError, LyricsEngineError) as exc:
                     res_slot.status = "error"
                     res_slot.error = exc.message
@@ -463,7 +467,15 @@ class SetlistEngine:
             res_slot.message = "Missing song title."
             return
 
-        existing_row = self.vault.exact_song(query)
+        if item.chosen_revision is not None:
+            existing_row = self.vault.get_song(item.vault_song_id) if item.vault_song_id else None
+            if (not existing_row or existing_row["revision"] != item.chosen_revision
+                    or existing_row["title"] != query):
+                res_slot.status = "needs_review"
+                res_slot.message = "The selected song changed. Choose the version again."
+                return
+        else:
+            existing_row = self.vault.exact_song(query)
         if existing_row:
             top = LyricsSearchItem(**{**existing_row, "source": "vault"})
         else:
@@ -471,7 +483,7 @@ class SetlistEngine:
             exact = [r for r in results if fold_for_search(r.title) == fold_for_search(query)]
             if len(exact) != 1 or exact[0].source == "vault":
                 res_slot.status = "needs_review"
-                res_slot.message = "No unique title match. Check the song in Lyrics Rescue."
+                res_slot.message = "Choose a saved version or add this song in Lyrics Rescue."
                 return
             top = exact[0]
         settings = self.config_manager.load_settings()
@@ -482,6 +494,7 @@ class SetlistEngine:
             language=top.language,
             raw_lyrics=top.raw_lyrics,
             source=top.source,
+            expected_revision="",
             strip_headers=True,
             slide_lines=settings.default_slide_lines,
             clean_caps_punctuation=True,
@@ -508,7 +521,7 @@ class SetlistEngine:
         res_slot.slide_count = export_res.slide_count
         res_slot.formatted_text = formatted.formatted_text
         res_slot.song = export_res.song
-        res_slot.message = f"Ready ({top.source.upper()}) • Exported {export_res.filename}"
+        res_slot.message = f"Saved {export_res.filename}"
 
     def _process_media_item(
         self,

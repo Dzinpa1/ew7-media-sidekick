@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 import sqlite3
 import unicodedata
@@ -121,6 +123,14 @@ def _score_song(folded_query: str, q_tokens: list[str], row: dict[str, Any]) -> 
     return 0.0
 
 
+class SongConflict(Exception):
+    """The operator did not review this version of an existing song."""
+
+    def __init__(self, current: dict[str, Any]) -> None:
+        super().__init__("A different version of this song is already saved.")
+        self.current = current
+
+
 class SongsVault:
     """SQLite persistence and offline search engine for /data/vault.db."""
 
@@ -172,7 +182,11 @@ class SongsVault:
 
     @staticmethod
     def _row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
+        # SQLite timestamps have second precision. Compare the actual editable
+        # content so two edits in the same second cannot silently collide.
+        fields = [row[k] for k in ("id", "title", "artist", "language", "raw_lyrics")]
         return {
+            "revision": hashlib.sha256(json.dumps(fields).encode()).hexdigest(),
             "id": int(row["id"]),
             "title": str(row["title"]),
             "artist": str(row["artist"] or ""),
@@ -231,6 +245,7 @@ class SongsVault:
         artist: str = "",
         language: str = "en",
         source: str = "manual",
+        expected_revision: str | None = None,
     ) -> dict[str, Any]:
         """Insert or update a song matching the same folded (title, artist) pair."""
         clean_title = title.strip()
@@ -255,6 +270,17 @@ class SongsVault:
                 if row_key == target_key:
                     matched_id = int(row["id"])
                     break
+
+            if matched_id is not None and expected_revision is not None:
+                current = self._row_to_dict(conn.execute(
+                    "SELECT * FROM songs WHERE id = ?", (matched_id,)
+                ).fetchone())
+                if (current["title"], current["artist"], current["language"], current["raw_lyrics"]) == (
+                    clean_title, clean_artist, clean_lang, raw_lyrics
+                ):
+                    return current
+                if expected_revision != current["revision"]:
+                    raise SongConflict(current)
 
             if matched_id is not None:
                 conn.execute(

@@ -22,7 +22,9 @@ A clean release includes a portable Python runtime (`python.exe` + `pythonw.exe`
 2. Run `create_desktop_shortcut.bat` once to place a dedicated **EW7 Media Sidekick** icon on the Desktop, then launch it (or run `start_sidekick.bat`) as the ordinary booth user. Sidekick starts silently in the Windows system tray (no visible Command Prompt) and opens [the local page](http://127.0.0.1:8000) automatically once the local server is ready. Optionally right-click the tray icon and enable **Start with Windows** so Sidekick starts quietly in the tray when Windows boots. Use `start_sidekick_console.bat` only if you want a live diagnostic console window.
 3. Find the active EasyWorship profile’s Resources directory. In **Settings → Folders** enter its existing subfolders ending in `Resources\Videos` and `Resources\Audio`. Check both active paths. Open **Media tools** to check tool status. Keep exports at `./data/exports` or another dedicated relative folder inside data.
 4. With internet available, prepare a short permitted video and MP3. Check playback and sound in EasyWorship. Disconnect internet, hard reload with Ctrl + Shift + R and confirm search, Twi paste, setlist and PowerPoint generation. Verify the actual projected output.
-5. Keep the working installation and a separate backup through the next rehearsal. Do not switch releases during a service.
+5. Check a trimmed clip against the expected start, length and volume. Repeat with **Use full track**. With the internet disconnected, review a setlist with a media link and two similar song titles. Confirm the link stays paused, choose the correct saved arrangement and verify the exported words.
+6. Use the current bulletin. Confirm the service date and all scripture text with the service leader. In PowerPoint, check both decks for clipping, line breaks and font substitutions on the projection PC.
+7. Keep the working installation and a separate backup through the next rehearsal. Do not switch releases during a service.
 
 ## Optional phone and tablet access
 

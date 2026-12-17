@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.boundary import BoothBoundary
 from app.config import PROJECT_ROOT, ConfigManager
-from app.database import SongsVault
+from app.database import SongConflict, SongsVault
 from app.routers import lyrics as lyrics_router
 from app.routers import media as media_router
 from app.routers import setlist as setlist_router
@@ -114,6 +114,10 @@ def create_app(
             status_code=exc.status_code,
             content={"detail": exc.message},
         )
+
+    @application.exception_handler(SongConflict)
+    async def song_conflict(_request: Request, exc: SongConflict):
+        return JSONResponse({"detail": str(exc), "current": exc.current}, status_code=409)
 
     @application.exception_handler(sqlite3.DatabaseError)
     async def vault_error(_request: Request, exc: sqlite3.DatabaseError):
