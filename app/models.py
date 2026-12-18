@@ -48,7 +48,7 @@ class AppSettings(BaseModel):
     @classmethod
     def local_exports(cls, value: str) -> str:
         parts = PureWindowsPath(value).parts
-        reserved = {"templates", "dev_ew7", "config.json", "slide_config.json", "corrections.txt",
+        reserved = {"templates", "scripture_prep", "dev_ew7", "config.json", "slide_config.json", "corrections.txt",
                     "bible_cache.json", "kjv_bible.json", "sidekick.pid", "sidekick.log", "sidekick.log.1",
                     "vault.db", "vault.db-shm", "vault.db-wal", "vault.db-journal"}
         if len(parts) < 2 or parts[0] != "data" or parts[1].casefold() in reserved:

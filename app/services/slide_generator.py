@@ -1450,7 +1450,9 @@ class SlideGeneratorService:
 
         return warnings
 
-    def preview_slides(self, request: SlidePreviewRequest, *, layout: FirstPage | None = None) -> SlidePreviewResponse:
+    def preview_slides(
+        self, request: SlidePreviewRequest, *, layout: FirstPage | None = None, default_selection: bool = False,
+    ) -> SlidePreviewResponse:
         """Parse text or validate edited slides, check template, and return preview + warnings."""
         config = request.config_override or self.load_slide_config()
         corrections = self.load_corrections()
@@ -1475,6 +1477,8 @@ class SlideGeneratorService:
                                            evidence="Service date checked")
             elif value.strip():
                 warnings.append("Enter a valid service date such as 13 December 2026.")
+            elif request.service_date_text is not None and not title:
+                warnings.append("Enter the service date before building.")
             if title:
                 title.date = value.strip()
         elif request.raw_text and request.raw_text.strip():
@@ -1484,6 +1488,9 @@ class SlideGeneratorService:
                 self._parse_text_to_slides(raw_text, config, corrections.rules, service_date)
             )
             warnings.extend(parse_warnings)
+            if default_selection:
+                # Keep parser warnings and number quality checks against the exported slides.
+                slides = [s for s in slides if s.type != "title"]
         else:
             raise SlideGeneratorError(
                 "Provide order-of-service text, a bulletin PDF, or slide items to preview.",
@@ -1535,10 +1542,11 @@ class SlideGeneratorService:
                 raw_text=request.raw_text,
                 slides=request.slides,
                 template_path=request.template_path,
-            )
+            ),
+            default_selection=request.slides is None,
         )
         if not preview.slides:
-            raise SlideGeneratorError("No slides available to generate.", 400)
+            raise SlideGeneratorError("Select a section to include in PowerPoint.", 400)
         if not preview.template_ok or not preview.template_path:
             raise SlideGeneratorError(
                 "Cannot generate slides: the selected .pptx template is missing or invalid.",

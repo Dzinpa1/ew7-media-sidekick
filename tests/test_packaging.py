@@ -34,6 +34,8 @@ def _create_fake_project(root: Path, *, omit_binary: str | None = None, omit_pkg
     (root / "app" / "main.py").write_text("app = 'v2'\n", encoding="utf-8")
     (root / "app" / "desktop.py").write_text("desktop = 'v2'\n", encoding="utf-8")
     (root / "app" / "__pycache__" / "main.cpython-312.pyc").write_bytes(b"pyc")
+    (root / "app" / "services").mkdir()
+    (root / "app" / "services" / "scripture.py").write_text("version = 1", encoding="utf-8")
     (root / "static").mkdir(parents=True)
     (root / "static" / "index.html").write_text("<html>v2</html>", encoding="utf-8")
     (root / "static" / "styles.css").write_text("body{}", encoding="utf-8")
@@ -42,7 +44,7 @@ def _create_fake_project(root: Path, *, omit_binary: str | None = None, omit_pkg
 
     (root / "static" / "fonts").mkdir()
     for filename in (
-        "horizon.svg", "favicon.svg", "fonts/Inter-LICENSE.txt",
+        "scripture.css", "scripture.js", "horizon.svg", "favicon.svg", "fonts/Inter-LICENSE.txt",
         "fonts/inter-latin-wght-normal.woff2", "fonts/inter-latin-ext-wght-normal.woff2",
     ):
         (root / "static" / filename).write_bytes(b"mock asset")
@@ -182,7 +184,7 @@ def test_portable_bundle_includes_required_and_excludes_dev_artifacts(tmp_path: 
     assert list(out.rglob("__pycache__")) == []
 
 
-@pytest.mark.parametrize("asset", ["horizon.svg", "fonts/inter-latin-ext-wght-normal.woff2", "fonts/Inter-LICENSE.txt"])
+@pytest.mark.parametrize("asset", ["scripture.js", "scripture.css", "horizon.svg", "fonts/inter-latin-ext-wght-normal.woff2", "fonts/Inter-LICENSE.txt"])
 def test_packaging_requires_offline_design_assets(tmp_path: Path, asset: str) -> None:
     project = tmp_path / "project"
     _create_fake_project(project)
@@ -226,7 +228,9 @@ def test_upgrade_installation_overwrites_code_and_preserves_church_data(tmp_path
     data_dir = church / "data"
     (data_dir / "exports").mkdir(parents=True)
     (data_dir / "templates").mkdir(parents=True)
+    (data_dir / "scripture_prep").mkdir()
     protected_files = {
+        data_dir / "scripture_prep" / "checklist.json": b'{"ready":["John 3:16"]}',
         data_dir / "vault.db": b"CHURCH-VAULT-SQLITE-DATA",
         data_dir / "vault.db-wal": b"CHURCH-WAL-DATA",
         data_dir / "config.json": b'{"ew7_videos_dir":"D:\\\\EW7\\\\Videos"}',

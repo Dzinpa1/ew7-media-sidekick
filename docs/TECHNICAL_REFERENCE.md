@@ -12,7 +12,7 @@ Run a single Uvicorn worker. FastAPI serves local static assets and synchronous 
 | app/config.py, app/database.py | Validated config, per-operation SQLite connections, vault queries and writes |
 | app/services | Lyrics, media, WhatsApp and IPHC domain logic |
 | app/progress.py | In-memory job retention, SSE snapshots, resume and heartbeat |
-| data | config.json, slide_config.json, corrections.txt, bible_cache.json, vault.db and companions, templates, exports, dev_ew7 fallback |
+| data | config.json, slide_config.json, corrections.txt, bible_cache.json, vault.db and companions, templates, scripture_prep, exports, dev_ew7 fallback |
 | temp | Disposable per-job staging. Startup attempts removal of entries older than one hour. |
 | reference_v1_1 | Immutable default PowerPoint and KJV JSON. The legacy Python file is source history only. |
 | scripts/package_portable.py | Release assembly, SHA-256 verification, staged update and rollback |
@@ -47,6 +47,7 @@ All paths below start with /api. JSON is the default. Multipart endpoints expect
 | GET /media/progress/{job_id}, /setlist/progress/{job_id} | SSE snapshots. Close on saved file, Error, Cancelled or batch done. A resumed stream replays the terminal snapshot even when its ID matches the cursor. |
 | GET or POST /slides/config, /slides/corrections | Read or replace slide settings or correction text |
 | GET /slides/templates, POST /slides/templates/upload | List or validate and save a custom PPTX under data/templates |
+| POST /slides/scriptures, /slides/scriptures/lookup | Read or update a bulletin checklist, or preview one offline KJV passage |
 | POST /slides/parse-pdf, /slides/preview, /slides/generate | Parse a text PDF, check supplied text or edited slides, or build combined or split decks |
 
 ### Protecting an operator’s work
@@ -57,11 +58,19 @@ All paths below start with /api. JSON is the default. Multipart endpoints expect
 
 Expect 400 for workflow errors, 401 for unpaired LAN clients, 403 for origin or administration restrictions, 404 for an unknown job, 409 for stale song edits, capacity or maintenance conflicts, 413 for oversized uploads, 422 for validation, 423 for deck delivery issues, 503 for unavailable tools or storage and 504 for tool timeout. Check the response content type before parsing. The updater can return a structured offline or error result with HTTP 200.
 
+## Scripture preparation
+
+- `POST /api/slides/scriptures` takes `raw_text` (up to 100,000 characters). The default `scan` action reads the full text independently of slide groups. It returns `revision`, ordered `entries`, `unique` and `prepared` totals. Each entry carries a source, page, original and current reference, verse count, validity, note, repeat count and prepared flag. Manually added entries have page zero.
+- The scanner uses section headings and form feeds, then matches full or abbreviated book names, numbered books, lists, verse ranges and cross-chapter ranges. Exact normalised references share progress. Overlapping ranges remain separate. Unrecognised spellings, unusual columns and ambiguous headings need operator review. Chapter-only citations are flagged. No OCR is performed.
+- Resend the same text and current revision to change the checklist. Use `action` values `add` with `reference`, `edit` with `index` and `reference`, `remove` with `index`, `mark` with `index` and `prepared`, or `reset` to clear all marks. Indices are zero-based in the full response. There is a 500-entry limit. A stale write returns HTTP 409. Rescan before retrying.
+- The first change writes edits, additions and marked references atomically to `data/scripture_prep/<digest>.json`. The SHA-256 digest uses line-ending-normalised bulletin text and its original reference sequence. The file omits the full bulletin and KJV text. Different service names using identical text share a checklist. A process lock covers revision checking and updates. Run one server per installation.
+- `POST /api/slides/scriptures/lookup` accepts one `reference` such as `Romans 6:6-14` and returns numbered KJV verses from the local Bible. A preview is limited to 200 verses. The clipboard contains the reference only. The operator controls translation, schedule and projection in EasyWorship. See the optional [EasyWorship Scriptures guide](https://support.easyworship.com/support/solutions/articles/24000020401-scriptures).
+
 ## Bulletin extraction and review
 
 - `app/services/bulletin.py` holds per-upload text coordinates, calendar validation and section boundaries. The first page is searched above the **Order of Service** heading in the same column. Text runs include split digits and raised ordinal suffixes. Pages in the raw response are separated by a form feed. The filename and system clock are never date sources. Other layouts can require manual review. There is no OCR.
 - Preview returns `service_date` with ISO day, display text, time, confidence and evidence. A plausible fallback needs confirmation. A missing or invalid date blocks the browser build until edited and checked. A manual recheck sends `service_date_text` even when the title is unchecked. Numeric slash dates use day/month/year. The service label and deck name describe output files. The operator controls the projected event details.
-- Default `slides` preserve the prayer and confession workflow. Optional `sections` contain editable `reading` slides and hymn words where present. The browser sends only selected items for recheck and generation. Hidden groups remain in browser memory. A `passage` continuation belongs to its prayer. Both new types use cloned text shapes from the confession style. No new template prototypes are required.
+- The preview includes the editable sermon title. Only prayer points and confessions start checked. Generation from raw text alone omits the title. An explicit `slides` list defines the requested selection. Optional `sections` contain editable `reading` slides and hymn words where present. The browser sends only selected items for recheck and generation. Hidden groups remain in browser memory. A `passage` continuation belongs to its prayer. Both new types use cloned text shapes from the confession style. No new template prototypes are required.
 - Inline references remain in context. Combined prayer citations resolve individually against the local KJV. Lists use semicolons or commas between book names. A chapter without verses stays visible with a warning. Read the original before accepting missing references or expanding repeats.
 - The browser sends `service_date` as YYYY-MM-DD and a separate `service_name` for generation. The server validates the day against any title slide, checks the dated folder for redirection, sanitises filenames and publishes without overwrite. Legacy API calls omitting the day retain the flat output directory. The browser confirmation step is a workflow control. Direct API callers must review the preview themselves.
 - The date and section rules target selectable-text IPHC bulletins. Keep the private originals outside Git. To repeat the acceptance check from the repository root, run `py scripts\check_bulletins.py "path to 6 December.pdf" "path to 13 December.pdf"` using the two 2026 issues. It checks the actual layout, content boundaries, KJV lookup, warnings, separate services, editable text and staging cleanup inside a temporary directory. Synthetic cases run in pytest.
@@ -80,10 +89,10 @@ Run from the repository root. Install Playwright with Chromium in a separate dev
 
 ```bat
 .venv\Scripts\python.exe -m pytest -q -W error
-bin\deno.exe check static\app.js
-bin\deno.exe lint static\app.js
+bin\deno.exe check static\app.js static\scripture.js
+bin\deno.exe lint static\app.js static\scripture.js
 set "BOOTH_PYTHON=%CD%\.venv\Scripts\python.exe"
 py scripts\check_booth.py
 ```
 
-The browser run uses a disposable data directory, disables HTTP caching and blocks requests outside its temporary loopback server. It exercises dark and light themes, all four tabs, help, all three settings categories, enlarged lyrics, clipboard fallback, vault lookup, setlist retries, slide recovery and offline deck generation. Media selection and trim checks use a local fixture. A separate simultaneous-save check expects one HTTP 409 and allows only its corresponding console diagnostic. Check the [deployment guide](DEPLOYMENT_GUIDE.md) for the Windows hardware rehearsal. A green test run alone cannot confirm driver, network, antivirus or live EasyWorship behavior.
+The browser run uses a disposable data directory, disables HTTP caching and blocks requests outside its temporary loopback server. It exercises dark and light themes, all four tabs, help, all three settings categories, enlarged lyrics, clipboard fallback, vault lookup, setlist retries, scripture preparation, live passage navigation, slide recovery and offline deck generation. Media selection and trim checks use a local fixture. A separate simultaneous-save check expects one HTTP 409 and allows only its corresponding console diagnostic. Check the [deployment guide](DEPLOYMENT_GUIDE.md) for the Windows hardware rehearsal. A green test run alone cannot confirm driver, network, antivirus or live EasyWorship behavior.

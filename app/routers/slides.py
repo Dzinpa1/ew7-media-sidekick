@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 
 from app.services.bulletin import FirstPage
+from app.services import scripture
 from app.models import (
     CorrectionsResponse,
     CorrectionsUpdateRequest,
@@ -32,6 +33,24 @@ def read_upload(file: UploadFile) -> bytes:
 def get_slide_service(request: Request) -> SlideGeneratorService:
     """Retrieve the active SlideGeneratorService from FastAPI app state."""
     return request.app.state.slide_service
+
+
+@router.post("/scriptures", response_model=scripture.Sheet)
+def prepare_scriptures(
+    request: scripture.Prepare,
+    svc: SlideGeneratorService = Depends(get_slide_service),
+) -> scripture.Sheet:
+    """Read the full bulletin or update its separate EasyWorship checklist."""
+    return scripture.prepare(request, svc)
+
+
+@router.post("/scriptures/lookup", response_model=scripture.Passage)
+def preview_passage(
+    request: scripture.Lookup,
+    svc: SlideGeneratorService = Depends(get_slide_service),
+) -> scripture.Passage:
+    bible = {book["name"]: book["chapters"] for book in svc.load_kjv_bible()}
+    return scripture.lookup(request.reference, bible, preview=True)
 
 
 @router.get("/config", response_model=SlideConfig)

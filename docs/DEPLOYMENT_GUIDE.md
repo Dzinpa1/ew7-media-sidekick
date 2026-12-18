@@ -24,19 +24,20 @@ A clean release includes a portable Python runtime (`python.exe` + `pythonw.exe`
 4. With internet available, prepare a short permitted video and MP3. Check playback and sound in EasyWorship. Disconnect internet, hard reload with Ctrl + Shift + R and confirm search, Twi paste, setlist and PowerPoint generation. Verify the actual projected output.
 5. Check a trimmed clip against the expected start, length and volume. Repeat with **Use full track**. With the internet disconnected, review a setlist with a media link and two similar song titles. Confirm the link stays paused, choose the correct saved arrangement and verify the exported words.
 6. Use the current bulletin. Confirm the service date and all scripture text with the service leader. Test a morning and evening build in the same date folder. Include a hymn and announcement. Confirm the titles, KJV continuation slides and service names. In PowerPoint, check every deck for clipping, line breaks and font substitutions on the projection PC. Repeat the hymn handoff on a phone if LAN access is enabled.
-7. Keep the working installation and a separate backup through the next rehearsal. Do not switch releases during a service.
+7. With Wi-Fi off, open **Prepare** and check a sermon range, a repeated passage and a chapter warning. Paste a copied reference into EasyWorship Scriptures. Verify the requested translation is installed, add the highlighted verses to a rehearsal schedule and check the projector. Test **Live assistant** beside EasyWorship. Mark a passage, restart Sidekick and reopen the same bulletin to confirm progress. Reset rehearsal marks before preparing the live schedule.
+8. Keep the working installation and a separate backup through the next rehearsal. Do not switch releases during a service.
 
 ## Optional phone and tablet access
 
 Enable phone access in **Settings → Preferences** on the booth PC only on a trusted isolated private network. Exit Sidekick from the system tray and start it again. Allow the firewall exception on the private network only. View the booth PC's LAN URL and current session login (`booth` + temporary password) on the booth PC inside **Settings → Preferences** or via the tray menu **Show LAN Login...**. It changes on restart. The browser may cache an old login. Close the private browsing session or sign in again.
 
-HTTP is unencrypted. Paired operators can read and save songs, change slide defaults and trigger jobs. Keep credentials and the console private. Never expose the port to the internet or public Wi-Fi. Disable LAN and restart when finished.
+HTTP is unencrypted. Paired operators can read and save songs, change shared scripture checklists and slide defaults and trigger jobs. Keep credentials and the console private. Never expose the port to the internet or public Wi-Fi. Disable LAN and restart when finished.
 
 ## Back up, upgrade and recover
 
 Wait for downloads and batches to finish. Right-click the Sidekick icon in the Windows system tray and choose **Exit Sidekick** (or run `stop_sidekick.bat`) and wait for it to exit cleanly. If the stop command cannot confirm shutdown, check the tray and wait for active work to finish. The stop command never forces a process to exit using a saved process number. Confirm the tray icon has disappeared before copying files.
 
-Back up **all** of `data` to a separate secure device, including any vault journal, WAL and SHM files, custom templates and exports. Verify the copy. An application backup covers code only.
+Back up **all** of `data` to a separate secure device, including any vault journal, WAL and SHM files, custom templates, exports and saved scripture checklists in `data\scripture_prep`. Verify the copy. If a checklist cannot be read, preserve the damaged file, stop the server and restore the matching file from a known good backup. Reopen the same bulletin and verify the marks against the current schedule. An application backup covers code only.
 
 From the clean USB release run `update_sidekick.bat` and enter the existing installation path. Alternatively use one of the following commands on a trusted Windows PC with the target accessible locally.
 

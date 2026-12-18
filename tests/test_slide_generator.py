@@ -108,6 +108,10 @@ def test_kjv_lookup_corrections_and_actionable_warnings(tmp_path: Path) -> None:
     assert "Hezekiah 9:99" in joined_warnings
     assert "never matches anywhere => replaced" in joined_warnings
 
+    generated = svc.generate_decks(SlideGenerateRequest(raw_text=SAMPLE_BULLETIN_TEXT))
+    assert any("never matches anywhere => replaced" in w for w in generated.warnings)
+    assert any("Slide 4 (prayer point 3)" in w and "Hezekiah" in w for w in generated.warnings)
+
 
 def test_blank_and_overflow_slide_warnings(tmp_path: Path) -> None:
     mgr = ConfigManager(base_dir=tmp_path)
@@ -147,14 +151,14 @@ def test_atomic_pptx_generation_collision_safety_and_readonly_reference(tmp_path
 
     # Open generated decks with python-pptx and verify slide count and swapped text
     prs_prayer = Presentation(str(prayer_file))
-    assert len(prs_prayer.slides) == 5
+    assert len(prs_prayer.slides) == 4  # Heading and three prayers. Sermon title is opt-in.
     all_text = "\n".join(
         sh.text_frame.text
         for slide in prs_prayer.slides
         for sh in slide.shapes
         if sh.has_text_frame
     )
-    assert "Walking in Divine Victory" in all_text
+    assert "Walking in Divine Victory" not in all_text
     assert "Psalms 91:11-12" in all_text
 
     prs_conf = Presentation(str(conf_file))

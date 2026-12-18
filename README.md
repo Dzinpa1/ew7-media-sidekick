@@ -9,11 +9,13 @@ Prepare songs, media and IPHC service decks on a Windows 10 or 11 projection PC.
 | Lyrics Rescue | Search by title, artist or chorus. Compare conflicting edits, copy or export with blank lines between slides. | Explicit online search through LRCLIB and web fallback |
 | Video & audio | Check destinations and tool status | Search, inspect, download, trim and level online media |
 | Setlist prep | Review a WhatsApp message, choose saved arrangements and retry unfinished rows | Fetch missing titles or download checked links |
-| IPHC slides | Read the service date, select sections, review hymns in Lyrics Rescue and build dated, editable decks with local KJV text | None |
+| IPHC slides | Prepare scriptures for EasyWorship with offline KJV previews, review hymns in Lyrics Rescue and build dated, editable decks | None |
 
 ## Weekly bulletins
 
-In **IPHC Slides**, upload a selectable-text PDF or paste the bulletin. Check the service date against the line above **Order of Service**. The app keeps event dates separate. Choose the sections to project, review scripture warnings and build the presentations. Dated exports stay inside the configured church data folder. See the [volunteer walkthrough](docs/USER_GUIDE.md#iphc-slides) for a second service or a missing date.
+In **IPHC Slides**, upload a selectable-text PDF or paste the bulletin. Check the service date against the line above **Order of Service**. The app keeps event dates separate. PowerPoint starts with prayer points and confessions. Add other sections as needed, review warnings and build the presentations. Dated exports stay inside the configured church data folder. See the [volunteer walkthrough](docs/USER_GUIDE.md#iphc-slides) for a second service or a missing date.
+
+**Preparing only scriptures?** Choose **Prepare** after uploading the PDF, or **Find scriptures** for pasted text. The [scripture checklist](docs/USER_GUIDE.md#scripture-preparation) covers the full bulletin even when every PowerPoint section is off. Copy the reference to EasyWorship, choose an installed translation there and check the selection before adding it to the schedule.
 
 ## Before a service
 
@@ -44,6 +46,6 @@ start_sidekick.bat
 
 Need console output for debugging? Run `start_sidekick_console.bat`. To stop a running tray instance cleanly from the command line, run `stop_sidekick.bat`.
 
-Supply trusted Windows builds of `yt-dlp.exe`, `deno.exe`, `ffmpeg.exe` and `ffprobe.exe` under `bin` for media and packaging. The vault and slides work without them. Check JavaScript with `bin\deno.exe check static\app.js`. No Node build or external UI assets are required. Run one server per installation.
+Supply trusted Windows builds of `yt-dlp.exe`, `deno.exe`, `ffmpeg.exe` and `ffprobe.exe` under `bin` for media and packaging. The vault and slides work without them. Check JavaScript with `bin\deno.exe check static\app.js static\scripture.js`. No Node build or external UI assets are required. Run one server per installation.
 
 The historical blueprint and verification ledger in the source tree record earlier milestones. The linked guides describe the current behavior.

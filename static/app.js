@@ -229,6 +229,8 @@
   let templateChecked = false;
   let autoName = "";
 
+  const scripturePrep = globalThis.createScripturePrep(copyTextToClipboard);
+
   const SAMPLE_SLIDES_TEXT = [
     "20th December 2026 / 8:30AM-11:30AM",
     "ORDER OF SERVICE",
@@ -1086,7 +1088,8 @@
     helper.style.position = "fixed";
     helper.style.opacity = "0";
     helper.style.pointerEvents = "none";
-    document.body.appendChild(helper);
+    const parent = document.querySelector("dialog[open]") || document.body;
+    parent.appendChild(helper);
     helper.select();
     helper.setSelectionRange(0, helper.value.length);
 
@@ -1096,7 +1099,7 @@
     } catch (_err) {
       copied = false;
     } finally {
-      document.body.removeChild(helper);
+      helper.remove();
     }
     return copied;
   }
@@ -2258,9 +2261,9 @@
     const split = elements.slideCfgSplitDecks.checked;
     const count = new Set(currentSlidesData.map(s => s.type === "reading" ? "bulletin"
       : s.type.includes("confession") ? "confessions" : "prayer")).size;
-    const decks = split ? count : 1;
-    document.getElementById("plan-summary").textContent =
-      currentSlidesData.length + " slides in " + decks + " presentation" + (decks === 1 ? "" : "s") +
+    const decks = count === 0 ? 0 : split ? count : 1;
+    document.getElementById("plan-summary").textContent = !count
+      ? "Choose a section for PowerPoint. Scripture prep works independently." : currentSlidesData.length + " slides in " + decks + " presentation" + (decks === 1 ? "" : "s") +
       (split && currentSlidesData.some(s => s.type === "reading") ? " · Extra sections go in the bulletin deck." : "");
     const hint = document.getElementById("file-hint");
     const name = elements.slidesDeckName.value.trim() || "IPHC";
@@ -2287,10 +2290,10 @@
     autoName = preview.slides.find(s => s.type === "title")?.title || "IPHC";
     elements.slidesDeckName.value = autoName;
     groups = [
-      {name: "Sermon title", types: ["title"]},
+      {name: "Sermon title", types: ["title"], optional:true},
       {name: "Prayer points", types: ["point", "heading_points", "passage"]},
       {name: "Confessions", types: ["confession", "heading_confessions"]},
-    ].map(g => ({name:g.name, selected:true, slides:preview.slides.filter(s => g.types.includes(s.type))}))
+    ].map(g => ({name:g.name, selected:!g.optional, slides:preview.slides.filter(s => g.types.includes(s.type))}))
       .filter(g => g.slides.length);
     groups.push(...preview.sections.map(g => ({...g, selected:false})));
     const options = document.getElementById("section-options");
@@ -2311,11 +2314,6 @@
       label.append(box, name, number);
       row.append(label);
       box.addEventListener("change", () => {
-        if (!box.checked && !groups.some(g => g !== group && g.selected)) {
-          box.checked = true;
-          showToast("Keep at least one section selected.", "warning");
-          return;
-        }
         group.selected = box.checked;
         currentSlidesData = groups.filter(g => g.selected).flatMap(g => g.slides);
         editedSlides = true;
@@ -2348,7 +2346,7 @@
 
   function setReviewAction(ready) {
     templateChecked = ready;
-    ready = ready && !!serviceISO && (confirmRow.hidden || confirmDate.checked);
+    ready = ready && currentSlidesData.length > 0 && !!serviceISO && (confirmRow.hidden || confirmDate.checked);
     elements.btnSlidesGenerate.disabled = !ready;
     reviewAction.textContent = ready ? "Build PowerPoint" : "Check edits";
   }
@@ -2372,7 +2370,7 @@
     setReviewAction(false);
     elements.slidesOutputBox.classList.add("hidden");
     const changed = previewSource !== elements.slidesRawText.value;
-    const hasPreview = currentSlidesData.length > 0;
+    const hasPreview = groups.length > 0;
     restoreBulletin.hidden = !hasPreview || !changed;
     elements.slidesPreviewCard.classList.toggle("hidden", !hasPreview || changed);
     elements.slidesWarningsBox.classList.add("hidden");
@@ -2392,7 +2390,8 @@
     restoreBulletin.hidden = true;
     if (!fromEditedSlides) {
       prepareService(preview);
-      currentSlidesData = preview.slides;
+      currentSlidesData = groups.filter(g => g.selected).flatMap(g => g.slides);
+      void scripturePrep.scan(previewSource);
     } else {
       // Keep edits in unselected sections. The server preserves checked slide order.
       preview.slides.forEach((s, i) => Object.assign(currentSlidesData[i], s));
@@ -2401,7 +2400,18 @@
     setReviewAction(preview.template_ok && preview.slides.length > 0);
     elements.slidesPreviewCard.classList.remove("hidden");
     updateFileHint();
-    renderCards(preview.warnings || []);
+    const warnings = [];
+    for (const message of preview.warnings || []) {
+      const number = Number(/^Slide (\d+) /.exec(message)?.[1]);
+      if (fromEditedSlides || !number) {
+        warnings.push(message);
+        continue;
+      }
+      const position = currentSlidesData.indexOf(preview.slides[number - 1]);
+      if (position !== -1) warnings.push(message.replace(/^Slide \d+/, "Slide " + (position + 1)));
+      else if (message.includes("service date")) warnings.push("Check the service date before building.");
+    }
+    renderCards(warnings);
   }
 
   function renderCards(warnings) {
@@ -2420,7 +2430,7 @@
       warnings.forEach((w) => {
         const li = document.createElement("li");
         const number = Number(/^Slide (\d+) /.exec(w)?.[1]);
-        if (number && currentSlidesData[number - 1]) {
+        if ((number && currentSlidesData[number - 1]) || w.includes("service date")) {
           const jump = document.createElement("button");
           jump.className = "warning-jump";
           jump.textContent = w;
@@ -2611,6 +2621,10 @@
       template_path: elements.slidesTemplateSelect.value || null,
     };
     if (!fromEditedSlides && editedSlides && !globalThis.confirm("Rebuild from the bulletin and discard your slide edits?")) return;
+    if (fromEditedSlides && !currentSlidesData.length) {
+      showToast("Select a section for PowerPoint first.", "warning");
+      return;
+    }
     if (fromEditedSlides && !confirmRow.hidden && !confirmDate.checked && serviceISO) {
       confirmDate.focus();
       showToast("Confirm the date or correct it before checking edits.", "warning");
@@ -2654,7 +2668,7 @@
         return;
       }
       renderSlidePreview(body, fromEditedSlides);
-      elements.slidesPreviewCard.scrollIntoView({block:"start"});
+      (fromEditedSlides ? elements.slidesPreviewCard : scripturePrep.card).scrollIntoView({block:"start"});
     } catch {
       if (version === slideVersion) setSlidesBanner(elements.slidesFeedback, "Could not check the slides. Please retry.", "error");
     } finally {
@@ -2778,7 +2792,7 @@
       renderSlidePreview(body);
       loaded = true;
       elements.slidesOutputBox.classList.add("hidden");
-      elements.slidesPreviewCard.scrollIntoView({block:"start"});
+      scripturePrep.card.scrollIntoView({block:"start"});
       showToast("Bulletin ready for review.", "ok");
     } catch (_err) {
       if (version === slideVersion) setSlidesBanner(elements.slidesFeedback, "Could not load the PDF. Try pasting its text.", "error");
@@ -2909,6 +2923,7 @@
     invalidateSlides();
     elements.slidesDeckName.value = elements.slidesDeckName.defaultValue;
     elements.slidesRawText.value = "";
+    scripturePrep.clear();
     currentSlidesData = [];
     elements.slidesPreviewCard.classList.add("hidden");
     elements.slidesOutputBox.classList.add("hidden");
@@ -3048,6 +3063,7 @@
       if (!allowReplacement("Load the sample?")) return;
       invalidateSlides();
 
+      scripturePrep.clear();
       elements.slidesRawText.value = SAMPLE_SLIDES_TEXT;
       handlePreviewSlides({ fromEditedSlides: false });
     });
@@ -3119,7 +3135,19 @@
         updateFileHint();
       });
     }
-    elements.slidesRawText.addEventListener("input", requireReview);
+    elements.slidesRawText.addEventListener("input", () => {
+      scripturePrep.sourceChanged(elements.slidesRawText.value);
+      requireReview();
+    });
+    document.getElementById("find-scriptures").addEventListener("click", () => {
+      if (!elements.slidesRawText.value.trim()) {
+        elements.slidesRawText.focus();
+        showToast("Paste a bulletin or upload a PDF first.", "warning");
+        return;
+      }
+      void scripturePrep.scan(elements.slidesRawText.value, true);
+      scripturePrep.card.scrollIntoView({block:"start"});
+    });
     elements.slidesTemplateSelect.addEventListener("change", requireReview);
     elements.slidesPreviewGrid.addEventListener("input", event => {
       editedSlides = true;
@@ -3129,6 +3157,7 @@
     restoreBulletin.addEventListener("click", () => {
       if (!globalThis.confirm("Discard changes to the bulletin text and restore your previous slide edits?")) return;
       elements.slidesRawText.value = previewSource;
+      void scripturePrep.scan(previewSource);
       requireReview();
       elements.slidesPreviewCard.scrollIntoView({block:"start"});
     });

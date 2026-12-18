@@ -6,6 +6,7 @@
     <title>EasyWorship 7 Media Sidekick</title>
     <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
     <link rel="stylesheet" href="/static/styles.css" />
+    <link rel="stylesheet" href="/static/scripture.css" />
   </head>
   <body>
     <a class="skip" href="#workspace">Skip to workspace</a>
@@ -842,7 +843,7 @@
           <div class="panel-header">
             <div>
               <h2>IPHC Slides</h2>
-              <p class="panel-desc">Create an editable PowerPoint from a service bulletin.</p>
+              <p class="panel-desc">Prepare scriptures for EasyWorship and create editable PowerPoint slides.</p>
             </div>
             <span class="context-label">Offline KJV</span>
           </div>
@@ -913,6 +914,7 @@
 
             <div class="slides-actions-row">
               <button type="button" class="btn btn-primary" id="btn-slides-preview">Preview slides</button>
+              <button type="button" class="btn btn-secondary" id="find-scriptures">Find scriptures</button>
             </div>
 
             <button class="btn btn-secondary" id="restore-bulletin" type="button" hidden>Restore previous bulletin and slide edits</button>
@@ -920,6 +922,77 @@
             <div class="slides-output-box hidden" id="slides-output-box" aria-live="polite"></div>
           </div>
 
+          <section id="scripture-prep" class="shell-card" aria-labelledby="prep-title" hidden>
+            <div class="prep-bar">
+              <div>
+                <h3 id="prep-title">
+                  <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+                    <path d="M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1Zm0 0v14"/>
+                  </svg>
+                  Scripture prep
+                </h3>
+                <div id="prep-total" class="mode-hint" role="status"></div>
+              </div>
+              <div class="prep-controls">
+                <button id="prep-toggle" type="button" class="btn btn-secondary btn-sm" aria-controls="prep-work" aria-expanded="false">Prepare</button>
+                <button id="prep-live" type="button" class="btn btn-primary btn-sm">Live assistant</button>
+              </div>
+            </div>
+            <progress id="prep-progress" value="0" max="1" aria-label="Unique scriptures prepared"></progress>
+            <div id="prep-error" role="alert" hidden></div>
+            <div id="prep-work" hidden>
+              <details class="prep-help">
+                <summary>How to prepare in EasyWorship</summary>
+                <ol>
+                  <li>Open Scriptures in EasyWorship. Choose NIV or another installed translation and switch the search box to reference mode.</li>
+                  <li>Copy a reference here. Paste it into EasyWorship and check the highlighted verses and translation.</li>
+                  <li>Drag the highlighted verses into the schedule. Mark the reference prepared here and continue.</li>
+                </ol>
+                <p>Sidekick shows KJV for review. Only the reference is copied. The schedule and projection stay under your control in EasyWorship.</p>
+              </details>
+              <div class="prep-bar">
+                <div class="prep-controls">
+                  <select id="prep-filter" class="input" aria-label="Scripture source"></select>
+                  <label class="inline-toggle"><input id="prep-unique" type="checkbox" /> Unique only</label>
+                </div>
+                <div class="prep-controls">
+                  <button type="button" class="btn btn-secondary btn-sm" id="prep-add">+ Add reference</button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="prep-refresh">Refresh</button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="prep-reset">Reset progress</button>
+                </div>
+              </div>
+              <div id="prep-count" class="mode-hint"></div>
+              <div class="prep-grid">
+                <div id="prep-list" role="group" aria-label="Bulletin references"></div>
+                <div id="prep-dock">
+                  <div id="prep-reader">
+                    <div class="prep-bar">
+                      <span class="prep-position" id="prep-position"></span>
+                      <div class="prep-controls">
+                        <button id="prep-prev" class="btn btn-secondary btn-sm" type="button" aria-label="Previous scripture"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg></button>
+                        <button id="prep-next" class="btn btn-secondary btn-sm" type="button" aria-label="Next scripture"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></button>
+                      </div>
+                    </div>
+                    <select class="input" id="prep-jump" aria-label="Jump to scripture" hidden></select>
+                    <div>
+                      <h3 id="prep-reference"></h3>
+                      <p class="mode-hint" id="prep-origin"></p>
+                    </div>
+                    <div id="prep-note" hidden></div>
+                    <div class="prep-controls">
+                      <button type="button" id="prep-copy" class="btn btn-primary btn-sm">Copy reference</button>
+                      <button type="button" id="prep-mark" class="btn btn-secondary btn-sm">Mark prepared</button>
+                      <button type="button" id="prep-edit" class="btn btn-ghost btn-sm">Edit</button>
+                    </div>
+                    <div id="prep-status" role="status"></div>
+                    <div class="prep-caption">KJV preview <span>Choose the translation in EasyWorship</span></div>
+                    <div id="prep-verses" tabindex="0" role="region" aria-label="Offline KJV passage"></div>
+                  </div>
+                </div>
+              </div>
+              <p class="mode-hint">Changes and progress are saved for this bulletin on the booth PC. Reopen the same bulletin to resume. Repeated passages share one check mark.</p>
+            </div>
+          </section>
           <!-- Step 2: Pre-Build Slide Preview & Actionable Warnings -->
           <div class="shell-card hidden" id="slides-preview-card">
             <div class="setlist-checklist-header">
@@ -1459,7 +1532,7 @@
         </section>
         <section data-help="slides">
           <h3>Prepare a weekly bulletin</h3>
-          Upload a text PDF or paste the bulletin. Check the date printed above Order of Service. Confirm a suggested date or enter it yourself.
+          Upload a text PDF or paste the bulletin. Choose Prepare to review all scripture references, even from unchecked sections. Use Live assistant for quick reference copying. Check the date printed above Order of Service. Confirm a suggested date or enter it yourself.
           Give each service on the same day a different name. Tick the sections to project.
           Open in Lyrics sends a hymn to the editor for review. Save it there to keep it.
           Select a warning to find the field to review. Verify the date and references, then check edits.
@@ -1468,9 +1541,32 @@
       </div>
     </dialog>
 
+    <dialog id="prep-live-view" aria-labelledby="live-heading">
+      <div class="prep-bar">
+        <h2 id="live-heading">Live assistant</h2>
+        <button type="button" id="prep-close" class="btn btn-ghost btn-sm">Close</button>
+      </div>
+      <div id="live-content"></div>
+    </dialog>
+    <dialog id="prep-editor" aria-labelledby="prep-editor-heading">
+      <form id="prep-form">
+        <h2 id="prep-editor-heading">Edit reference</h2>
+        <label class="field"><span>Passage</span>
+          <input id="prep-input" class="input" autocomplete="off" required maxlength="120" placeholder="Romans 6:6-14" />
+        </label>
+        <p class="mode-hint">This changes the scripture checklist only. Slide text stays as you edited it.</p>
+        <p id="prep-edit-error" role="alert"></p>
+        <div class="prep-controls">
+          <button id="prep-remove" class="btn btn-ghost btn-sm" type="button">Remove</button>
+          <button id="prep-cancel" class="btn btn-secondary btn-sm" type="button">Cancel</button>
+          <button class="btn btn-primary btn-sm" type="submit">Save reference</button>
+        </div>
+      </form>
+    </dialog>
     <!-- Toast Notification -->
     <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
 
+    <script src="/static/scripture.js"></script>
     <script src="/static/app.js"></script>
   </body>
 </html>

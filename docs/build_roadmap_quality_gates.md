@@ -1,8 +1,14 @@
 # EasyWorship 7 Media Sidekick — Build Progress & Quality-Gate Log
 
-**Current Phase:** Windows Booth Reliability & Desktop Tray Verified (Pending Physical Church Projection PC Rehearsal)
+**Current phase** · Stage 5B, intelligent scripture preparation · 18 December 2026
 
-**Last Updated:** 2026-12-17
+## Delivery sequence
+
+- **Stages 1–5** retain the Windows tray and redirected Desktop work, offline interface, four workflows, bulletin dates and editable service details. Keep the original IPHC design available.
+- **Stage 5B** adds a full-bulletin checklist, KJV review, corrections, shared progress and manual reference transfer to EasyWorship. PowerPoint starts with prayer points and confessions only. Acceptance includes both December PDFs, eight sermon passages covering 28 verses on 6 December and shared progress for the repeated Psalm on 13 December. Rehearse on the physical church PC before deployment.
+- **Stage 6** delivers the visual PowerPoint designer and optional scripture exports. Use reviewed references to produce individual passage presentations or a combined presentation in the chosen order. Keep text editable, identify the translation, check overflow and retain the existing default selection. EasyWorship remains the primary scripture projection tool.
+- **Stage 6B** evaluates native EasyWorship integration on a Windows test installation using documented, supported interfaces. Test translation choice, highlighting, scheduling, cancellation and failure recovery with a disposable schedule. Record evidence and a go or no-go decision. Preserve manual copying and explicit operator control. Exclude internal database access and unlicensed translation copying.
+- **Later release work** covers export management, service history and retrieval, Windows USB verification and the church hardware rehearsal. Earlier acceptance records below describe their respective builds.
 
 ## 1. Decision Log (Locked)
 

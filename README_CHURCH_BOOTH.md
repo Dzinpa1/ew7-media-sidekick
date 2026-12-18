@@ -10,11 +10,17 @@
 
 If the clipboard fails, press **Ctrl + C** on the selected text. If saved lyrics differ, choose **Keep editing** to protect the saved version. You can also use **Export .txt** and open the file in `data\exports` or the output folder shown in Settings. Online search and lyric videos need internet.
 
+## A scripture is called
+
+Open **Slides** and upload the bulletin. Choose **Live assistant** and jump to the passage. **Copy reference** copies only the address, for example `Romans 6:6-14`. In EasyWorship **Scriptures**, select the requested translation and paste in reference mode. Verify the highlighted verses before projecting. Sidekick’s preview is KJV.
+
+For rehearsal, open **Prepare → Unique only**. Add each checked passage to the EasyWorship schedule, then choose **Mark prepared**. Repeated references share a mark.
+
 ## Before going live
 
 - **Media** shows where finished files go. If **Check folders** appears, select it and verify both paths. A local fallback file will not appear automatically in EasyWorship.
 - **Setlist** starts in Vault only. Links stay paused. Use **Choose from vault** for a specific arrangement. Review **Select unfinished** before retrying.
-- **Slides** reads the date above **Order of Service**. Check it against the PDF and name the service, such as Morning or Evening. Select the sections to include. Use **Open in Lyrics** for a hymn.
+- **Slides** reads the date above **Order of Service**. Check it against the PDF and name the service, such as Morning or Evening. Prayer points and confessions start selected. Add other sections if needed. Use **Open in Lyrics** for a hymn.
 - Choose **Check edits**, review every flagged passage and select **Build PowerPoint**. Open each presentation in the dated export folder before projection.
 - **Stop** by waiting for jobs to finish, right-clicking the Sidekick icon in the Windows system tray, and choosing **Exit Sidekick** (or running `stop_sidekick.bat`). Closing the browser tab alone leaves Sidekick running in the tray.
 
