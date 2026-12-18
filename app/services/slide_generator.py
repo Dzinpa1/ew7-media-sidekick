@@ -29,7 +29,10 @@ from pptx.util import Inches
 from pydantic import ValidationError
 
 from app.config import PROJECT_ROOT, ConfigManager, require_local_storage
+from app.services.bulletin import FirstPage, blocks, calendar_date, detect_date, optional_sections
 from app.models import (
+    BulletinSection,
+    ServiceDate,
     CorrectionRule,
     CorrectionsResponse,
     GeneratedDeckFile,
@@ -129,12 +132,6 @@ _ORDINALS = {
     "1": "1", "2": "2", "3": "3",
 }
 _FULL_BOOKS = sorted(set(BIBLE_BOOKS.values()))
-
-MONTHS = {
-    "jan": "January", "feb": "February", "mar": "March", "apr": "April",
-    "may": "May", "jun": "June", "jul": "July", "aug": "August",
-    "sep": "September", "oct": "October", "nov": "November", "dec": "December",
-}
 
 CORRECTIONS_HELP = """# Fixes applied to the text taken from the bulletin or pasted order of service.
 # One fix per line, written as:   wrong text => right text
@@ -265,7 +262,7 @@ def normalize_reference(raw_ref: str) -> str:
     name, rest = m.group(3), m.group(4)
     book = _book_from_abbrev(num, name)
     if book is None and num:
-        book = _book_from_abbrev("", num + name) or _book_from_abbrev("", name)
+        book = _book_from_abbrev("", num + name)
     if book is None:
         book = ((num + " ") if num else "") + name.title()
     rest = re.sub(r"\s*:\s*", ":", rest)
@@ -314,6 +311,19 @@ def lookup_in_bible_data(reference: str, bible_data: list[dict[str, Any]]) -> st
 # --------------------------------------------------------------------------
 # Text Cleaning, Corrections & Chunking Helpers
 # --------------------------------------------------------------------------
+
+
+# A comma can also separate verse numbers in one chapter (John 3:16,18).
+REF_BREAK = re.compile(r";\s*|,\s*(?=(?:(?:[123]|I{1,3})\s*)?[A-Za-z])")
+INLINE = re.compile(r"(?<!\w)(?:(?:[123]|I{1,3})\s+)?[A-Za-z]{2,20}\.?\s*\d{1,3}:\d{1,3}(?:[-–]\d{1,3})?\b")
+
+
+def references(value: str) -> list[str]:
+    return [normalize_reference(p) for p in REF_BREAK.split(value) if p.strip()]
+
+
+def inline_references(value: str) -> list[str]:
+    return [ref for m in INLINE.finditer(value) if (ref := normalize_reference(m[0])).rsplit(" ", 1)[0] in _FULL_BOOKS]
 
 
 def parse_corrections_text(raw_text: str) -> list[CorrectionRule]:
@@ -426,7 +436,8 @@ def parse_sermon_section(full: str) -> tuple[str | None, list[str], tuple[int, i
     m = re.search(
         r"(?mi)^[ \t]*SERMON OF THE WEEK[ \t]*\n(.*?)"
         r"(?=\n[ \t]*\n[ \t]*\d+\.\s+|^[ \t]*INTERNATIONAL PRAYER HOUSE CHAPEL|^[ \t]*A WARFARE PRAYER|"
-        r"^[ \t]*PRAYER POINTS FOR THE WEEK|^[ \t]*CONFESSIONS FOR THE WEEK|\Z)",
+        r"^[ \t]*(?:PRAYER POINTS FOR THE WEEK|CONFESSIONS FOR THE WEEK|CURRENT EVENTS|ANNOUNCEMENTS|"
+        r"PROPHEC?TIC DECLARATION|VISION\s*/|CONGREGATIONAL\s*\(?[SH]|ORDER OF SERVICE)|\Z)",
         full,
         re.DOTALL,
     )
@@ -439,7 +450,7 @@ def parse_sermon_section(full: str) -> tuple[str | None, list[str], tuple[int, i
         nm = re.match(r"^\d+[.)]\s*(.*)$", ln)
         if nm:
             items.append([nm.group(1)])
-        elif items:
+        elif items and not re.match(r"^[A-Za-z][A-Za-z ]{2,24}:\s*\S", ln):
             items[-1].append(ln)
         else:
             items.append([ln])
@@ -457,6 +468,8 @@ def parse_sermon_section(full: str) -> tuple[str | None, list[str], tuple[int, i
             line = " ".join(it)
             if line.lower().startswith("scripture"):
                 line = tidy_refs(line)
+            if line.lower().startswith("date:"):
+                line = "Event dates: " + line.partition(":")[2].strip()
             details.append(line)
         elif title is None:
             title = smart_title(first)
@@ -749,6 +762,17 @@ def fill_title(slide: Any, item: SlideItem, config: SlideConfig) -> None:
         sub_shape._element.getparent().remove(sub_shape._element)
 
 
+def point_height(slide: SlideItem, config: SlideConfig) -> float:
+    """Conservative lower bound used for pagination and the preview warning."""
+    body = _lines([slide.body], 12.06, config.point_font_min) * config.point_font_min * 1.15 * LINE_K
+    height = max(2.0, body / 72 + 0.7)
+    if slide.ref.strip():
+        heading = count_lines(slide.ref, 12.16, config.verse_font_max) * config.verse_font_max
+        verse = _lines([slide.verse], 12.16, config.verse_font_min, _W_REG) * config.verse_font_min if slide.verse else 0
+        height += (heading + verse) * LINE_K / 72 + 0.5
+    return height
+
+
 def fill_point(slide: Any, item: SlideItem, config: SlideConfig) -> None:
     shs = _text_shapes(slide)
     body_shape, scrip_shape = shs[0], shs[1]
@@ -764,7 +788,7 @@ def fill_point(slide: Any, item: SlideItem, config: SlideConfig) -> None:
         return max(2.0, _lines([item.body], bw, sz) * sz * ln * LINE_K / 72.0 + 0.7)
 
     def scrip_h(vsz: float) -> float:
-        h = config.verse_font_max * LINE_K / 72.0
+        h = count_lines(item.ref, sw, config.verse_font_max) * config.verse_font_max * LINE_K / 72.0
         if verse:
             h += _lines([verse], sw, vsz, _W_REG) * vsz * LINE_K / 72.0
         return h + 0.2
@@ -841,7 +865,10 @@ def build_from_template(
     prs = Presentation(str(template_path))
     n_orig = len(prs.slides)
     protos = find_prototypes(prs)
-    needed = {s.type for s in slides}
+    def style(item: SlideItem) -> str:
+        return "confession" if item.type in {"reading", "passage"} else item.type
+
+    needed = {style(s) for s in slides}
     missing = [k for k in sorted(needed) if k not in protos]
     if missing:
         raise SlideGeneratorError(
@@ -850,13 +877,23 @@ def build_from_template(
         )
 
     for item in slides:
-        new_slide = clone_slide(prs, protos[item.type])
+        new_slide = clone_slide(prs, protos[style(item)])
         if item.type == "title":
             fill_title(new_slide, item, config)
         elif item.type == "point":
             fill_point(new_slide, item, config)
         elif item.type == "confession":
             fill_confession(new_slide, item, config)
+        elif item.type in {"reading", "passage"}:
+            # Use editable paragraphs in a clone, never alter the source master.
+            shape = _text_shapes(new_slide)[0]
+            heading, text = (item.ref, item.verse) if item.type == "passage" else (item.title, item.body)
+            lines = text.splitlines()
+            floor = config.verse_font_min if item.type == "passage" else config.confession_font_min
+            size = fit_size(lines, 12.13, 4.9, size_range(config.confession_font_max, floor), 1.12)
+            set_paragraphs(shape, [(heading, 22, 1.1)] + [(line, size, 1.12) for line in lines])
+            _style_para(_paras(shape)[0], config.muted_color.lstrip("#"), True, False, 0, 0)
+            set_box(shape, x=0.6, w=12.13, y=0.65, h=6.2, anchor="ctr")
 
     sldIdLst = prs.slides._sldIdLst
     for sldId in list(sldIdLst)[:n_orig]:
@@ -1013,6 +1050,23 @@ class SlideGeneratorService:
             if len(reference) > 240:
                 return ""
             return self._fetch_scripture_text(reference)
+
+    def _resolve_passages(self, value: str) -> tuple[str, str]:
+        refs = references(value)
+        if len(refs) > 12:
+            raise SlideGeneratorError("Use up to 12 references per prayer point.", 422)
+        label = "; ".join(refs)
+        if len(label) > 240:
+            raise SlideGeneratorError("Shorten the scripture list.", 422)
+        parts = []
+        for ref in refs:
+            verse = self.fetch_scripture_text(ref)
+            if verse:
+                parts.append(verse if len(refs) == 1 else f"{ref} — {verse}")
+        text = "  ".join(parts)
+        if len(text) > 20000:
+            raise SlideGeneratorError("Shorten the scripture range.", 422)
+        return label, text
 
     def _fetch_scripture_text(self, reference: str) -> str:
         """Look up KJV verse offline (reading /data/bible_cache.json then kjv_bible.json)."""
@@ -1175,7 +1229,7 @@ class SlideGeneratorService:
 
     # --- PDF Extraction, Text Parsing & Pre-Build Validation ---
 
-    def extract_pdf_text(self, pdf_bytes: bytes) -> str:
+    def extract_pdf_text(self, pdf_bytes: bytes, *, layout: FirstPage | None = None) -> str:
         """Extract raw text from an uploaded weekly bulletin PDF."""
         if not pdf_bytes:
             raise SlideGeneratorError("Uploaded PDF file is empty.", 400)
@@ -1186,12 +1240,15 @@ class SlideGeneratorService:
             pages = []
             length = 0
             for page in reader.pages:
-                chunk = page.extract_text() or ""
+                if not pages and layout is not None:
+                    chunk = page.extract_text(visitor_text=layout.visit) or ""
+                else:
+                    chunk = page.extract_text() or ""
                 length += len(chunk) + bool(pages)
                 if length > 100000:
                     raise SlideGeneratorError("Use a shorter bulletin.")
                 pages.append(chunk)
-            text = "\n".join(pages)
+            text = "\f".join(pages)
             if not text.strip():
                 raise SlideGeneratorError("No selectable text found. Paste the bulletin text instead.")
             return text
@@ -1205,7 +1262,8 @@ class SlideGeneratorService:
         raw_text: str,
         config: SlideConfig,
         rules: list[CorrectionRule],
-    ) -> tuple[list[SlideItem], list[str], list[str], list[str]]:
+        service_date: ServiceDate,
+    ) -> tuple[list[SlideItem], list[str], list[str], list[str], list[BulletinSection]]:
         vocab = self._get_vocab()
         matched_set: set[str] = set()
         cleaned_lines = [
@@ -1217,17 +1275,8 @@ class SlideGeneratorService:
         slides: list[SlideItem] = []
 
         # 1. Title slide = Sermon of the Week (if present or date/title detected)
-        dm = None
-        for m in re.finditer(r"(\d{1,2})\s*(?:st|nd|rd|th)?\s+([A-Za-z]{3,9})\.?,?\s+(20\d{2})", full):
-            if m.group(2)[:3].lower() in MONTHS:
-                dm = m
-                break
-        date_txt = ""
-        if dm:
-            d = int(dm.group(1))
-            suf = "th" if 11 <= d % 100 <= 13 else {1: "st", 2: "nd", 3: "rd"}.get(d % 10, "th")
-            date_txt = f"{d}{suf} {MONTHS[dm.group(2)[:3].lower()]}, {dm.group(3)}"
-
+        parts = blocks(full)
+        date_txt = service_date.display
         title, details, sermon_span = parse_sermon_section(full)
         has_sermon_box = title is not None
         if not title:
@@ -1237,8 +1286,6 @@ class SlideGeneratorService:
             title = smart_title(tm.group(1)) if tm else "Sunday Worship Service"
             if not tm:
                 warnings.append("No 'Sermon of the Week' title found; defaulted Title Slide to 'Sunday Worship Service'.")
-        if any(re.match(r"(?i)^date\s*:", x) for x in details):
-            date_txt = ""
         slides.append(SlideItem(type="title", title=title, date=date_txt, details=details))
 
         # 2. Prayer points (strip Sermon section so numbered sermon lines aren't misread as prayer points)
@@ -1246,21 +1293,19 @@ class SlideGeneratorService:
         if has_sermon_box and sermon_span is not None:
             pp_source = full[: sermon_span[0]] + "\n" + full[sermon_span[1] :]
 
-        pp_match = re.search(
-            r"\A(.*?)(?=\n\s*['\"]?\s*Lord in the name of Jesus,\s*I come against|"
-            r"\n\s*WEEKDAY MEETINGS|\n\s*Monday|\n\s*CONFESSIONS FOR THE WEEK|\Z)",
-            pp_source,
-            re.DOTALL | re.IGNORECASE,
-        )
-        points: list[str] = []
-        if pp_match:
-            pp_block = pp_match.group(1).strip()
-            if pp_block:
-                parts = re.split(r"(?:^|\n)\s*(?=\d+\.\s+)", pp_block)
-                for part in parts:
-                    candidate = norm_par(part)
-                    if candidate and re.match(r"^\d+\.\s+", candidate):
-                        points.append(candidate)
+        # Word exports can place the prayer heading *after* the actual prayers.
+        # Never let numbered hymns, events or vision statements become prayers.
+        source = blocks(pp_source)
+        points = []
+        for section in ("prayers", "intro"):
+            text = "\n".join(source.get(section, []))
+            text = re.split(r"(?im)^['\"]?Lord in the name of Jesus,\s*I come against|^Monday\b", text, 1)[0]
+            for part in re.split(r"(?m)(?=^\d+\.\s+)", text):
+                candidate = norm_par(part)
+                if re.match(r"^\d+\.\s+", candidate):
+                    points.append(candidate)
+            if points:
+                break
 
         if len(points) > 245:
             raise SlideGeneratorError("Split the bulletin into shorter sections.", 422)
@@ -1271,24 +1316,30 @@ class SlideGeneratorService:
                 ref = ""
                 verse = ""
                 m = re.search(r"\(([^()]+)\)[\s._\-–—*'\"]*$", body)
-                if m and len(m.group(1)) <= 240 and re.search(r"\d+:\d+", m.group(1)):
+                if m and len(m.group(1)) <= 240 and (
+                    re.search(r"\d+\s*:\s*\d+", m.group(1)) or
+                    (re.search(r"\d+$", m[1]) and normalize_reference(m[1]).rsplit(" ", 1)[0] in _FULL_BOOKS)
+                ):
                     body = body[: m.start()].strip()
-                    ref = normalize_reference(m.group(1))
-                    verse = self.fetch_scripture_text(ref)
+                    ref = m[1]
+                # Retain inline citations in context, and include their passages.
+                refs = list(dict.fromkeys(inline_references(body) + references(ref)))
+                ref, verse = self._resolve_passages("; ".join(refs))
                 if len(body) > 12000 or len(ref) > 240 or len(verse) > 20000:
                     raise SlideGeneratorError("Shorten the prayer point or scripture range.", 422)
-                slides.append(SlideItem(type="point", n=idx, body=body, ref=ref, verse=verse))
+                point = SlideItem(type="point", n=idx, body=body, ref=ref, verse=verse)
+                if verse and point_height(point, config) > 6.8:
+                    slides.append(SlideItem(type="point", n=idx, body=body))
+                    slides.append(SlideItem(type="passage", n=idx, ref=ref, verse=verse))
+                else:
+                    slides.append(point)
         else:
             warnings.append("No numbered prayer points (e.g. '1. Pray for ... (Ps. 91:11)') were detected.")
 
         # 3. Confessions for the week
-        cf_match = re.search(
-            r"CONFESSIONS FOR THE WEEK(.*?)(?=Current Events|OUR SLOGAN|CONGREGATIONAL\s*\(SONG\)|PROPHE[CT]+IC DECLARATION|\Z)",
-            full,
-            re.DOTALL | re.IGNORECASE,
-        )
-        if cf_match and cf_match.group(1).strip():
-            paras = [norm_par(p) for p in re.split(r"\n\s*\n", cf_match.group(1).strip()) if norm_par(p)]
+        confession = "\n".join(parts.get("confessions", [])).strip()
+        if confession:
+            paras = [norm_par(p) for p in re.split(r"\n\s*\n", confession) if norm_par(p)]
             chunks: list[str] = []
             for p in paras:
                 if chunks and len(p) < 45 and len(chunks[-1]) + len(p) < config.max_chars_text:
@@ -1308,7 +1359,10 @@ class SlideGeneratorService:
         for unmatched in unmatched_list:
             warnings.append(f"Correction rule did not match any text: '{unmatched}'.")
 
-        return slides, warnings, matched_list, unmatched_list
+        sections = optional_sections(parts, config.max_chars_text)
+        if len(slides) + sum(len(s.slides) for s in sections) > 250:
+            raise SlideGeneratorError("Split this bulletin into smaller sections (250 slides maximum).", 422)
+        return slides, warnings, matched_list, unmatched_list, sections
 
     def _validate_slides_quality(
         self,
@@ -1327,13 +1381,34 @@ class SlideGeneratorService:
             # Blank checks
             if slide.type == "title" and not slide.title.strip():
                 warnings.append(f"Slide {idx} (title): title text is blank.")
-            elif slide.type in {"point", "confession"} and not slide.body.strip():
+            elif slide.type in {"point", "confession", "reading"} and not slide.body.strip():
                 warnings.append(f"Slide {idx} ({label}): slide body is blank.")
 
-            # Missing verse when a reference is provided
-            if slide.type == "point" and slide.ref.strip() and not slide.verse.strip():
-                msg = f"Slide {idx} ({label}): no KJV verse text found for '{slide.ref.strip()}'."
-                warnings.append(msg)
+            if slide.type == "passage" and not slide.ref.strip():
+                warnings.append(f"Slide {idx} (passage): add the KJV reference.")
+            if slide.type in {"point", "passage"} and slide.ref.strip():
+                for ref in references(slide.ref):
+                    bible = self.load_kjv_bible()
+                    if ":" not in ref and lookup_in_bible_data(ref + ":1", bible):
+                        warnings.append(f"Slide {idx} ({label}): {ref} names a chapter. Specify verses for KJV text or keep it as a reference only.")
+                    elif not lookup_in_bible_data(ref, bible) or not slide.verse.strip():
+                        warnings.append(f"Slide {idx} ({label}): no verified KJV verse text for '{ref}'. Check the passage.")
+            if slide.type == "title":
+                for line in slide.details:
+                    if line.lower().startswith("scripture"):
+                        refs = references(line.partition(":")[2])
+                    else:
+                        refs = inline_references(line)
+                    for ref in refs:
+                        if not lookup_in_bible_data(ref, self.load_kjv_bible()):
+                            warnings.append(f"Slide {idx} (title): check scripture reference '{ref}'.")
+
+            if slide.type in {"reading", "passage"}:
+                passage = slide.type == "passage"
+                floor = config.verse_font_min if passage else config.confession_font_min
+                lines = count_lines(slide.verse if passage else slide.body, 12.13, floor)
+                if lines * floor * 1.12 * LINE_K > 4.9 * 72 or count_lines(slide.ref if passage else slide.title, 12.13, 22) > 2:
+                    warnings.append(f"Slide {idx} (reading): text may overflow. Shorten this slide.")
 
             # Overflow checks at minimum configured font sizes
             if slide.type == "title" and slide.title.strip():
@@ -1342,16 +1417,7 @@ class SlideGeneratorService:
                         f"Slide {idx} (title): title exceeds 2 lines even at minimum font size ({config.title_font_min}pt)."
                     )
             elif slide.type == "point" and slide.body.strip():
-                bw = 12.36 - 0.30
-                sw = 12.36 - 0.20
-                bh = max(2.0, _lines([slide.body], bw, float(config.point_font_min)) * config.point_font_min * 1.15 * LINE_K / 72.0 + 0.7)
-                sh = 0.0
-                if slide.ref.strip():
-                    sh = config.verse_font_max * LINE_K / 72.0 + 0.2
-                    if slide.verse.strip():
-                        sh += _lines([slide.verse], sw, float(config.verse_font_min), _W_REG) * config.verse_font_min * LINE_K / 72.0
-                total_h = bh + (0.3 + sh if slide.ref.strip() else 0.0)
-                if total_h > 6.8:
+                if point_height(slide, config) > 6.8:
                     warnings.append(
                         f"Slide {idx} ({label}): text may overflow even at minimum font sizes ({config.point_font_min}pt/{config.verse_font_min}pt)."
                     )
@@ -1371,14 +1437,20 @@ class SlideGeneratorService:
                 split_m = re.search(r"(?<![\w'’])(?!(?:a|I|A|O)\b)([A-Za-z]) ([a-z]{2,})\b", text)
                 if split_m:
                     warnings.append(f"Slide {idx} ({label}): possible split word '{split_m.group(0)}'.")
-                if slide.type == "point" and text == slide.body and re.search(r"\d+:\d+", text):
-                    warnings.append(f"Slide {idx} ({label}): inline verse reference left inside prayer body.")
                 if re.search(r"\.\.|,,|;;", text):
                     warnings.append(f"Slide {idx} ({label}): doubled punctuation detected.")
+                if slide.type != "point" or text != slide.body or not re.search(r"\d+:\d+", text):
+                    continue
+                point_ref = slide.ref
+                if idx < len(slides) and slides[idx].type == "passage" and slides[idx].n == slide.n:
+                    point_ref = slides[idx].ref
+                inline = inline_references(text)
+                if not inline or set(inline) - set(references(point_ref)):
+                    warnings.append(f"Slide {idx} ({label}): inline verse reference left inside prayer body.")
 
         return warnings
 
-    def preview_slides(self, request: SlidePreviewRequest) -> SlidePreviewResponse:
+    def preview_slides(self, request: SlidePreviewRequest, *, layout: FirstPage | None = None) -> SlidePreviewResponse:
         """Parse text or validate edited slides, check template, and return preview + warnings."""
         config = request.config_override or self.load_slide_config()
         corrections = self.load_corrections()
@@ -1386,19 +1458,30 @@ class SlideGeneratorService:
         unmatched_corrections: list[str] = []
         warnings: list[str] = []
 
+        sections = []
         if request.slides is not None:
             slides = list(request.slides)
             # Re-resolve any prayer point that has a ref but empty verse
             for item in slides:
-                if item.type == "point" and item.ref.strip() and not item.verse.strip():
-                    norm_ref = normalize_reference(item.ref)
-                    item.ref = norm_ref
-                    item.verse = self.fetch_scripture_text(norm_ref)
+                if item.type in {"point", "passage"} and item.ref.strip() and not item.verse.strip():
+                    item.ref, item.verse = self._resolve_passages(item.ref)
             raw_text = request.raw_text or ""
+            title = next((s for s in slides if s.type == "title"), None)
+            value = request.service_date_text if request.service_date_text is not None else (title.date if title else "")
+            day = calendar_date(value)
+            service_date = ServiceDate()
+            if day:
+                service_date = ServiceDate(display=value.strip(), iso=day.isoformat(), confidence="manual",
+                                           evidence="Service date checked")
+            elif value.strip():
+                warnings.append("Enter a valid service date such as 13 December 2026.")
+            if title:
+                title.date = value.strip()
         elif request.raw_text and request.raw_text.strip():
             raw_text = request.raw_text
-            slides, parse_warnings, matched_corrections, unmatched_corrections = (
-                self._parse_text_to_slides(raw_text, config, corrections.rules)
+            service_date = detect_date(raw_text, layout)
+            slides, parse_warnings, matched_corrections, unmatched_corrections, sections = (
+                self._parse_text_to_slides(raw_text, config, corrections.rules, service_date)
             )
             warnings.extend(parse_warnings)
         else:
@@ -1429,11 +1512,11 @@ class SlideGeneratorService:
                 )
 
         conf_types = {"heading_confessions", "confession"}
-        prayer_count = sum(1 for s in slides if s.type not in conf_types)
+        prayer_count = sum(1 for s in slides if s.type not in conf_types and s.type != "reading")
         conf_count = sum(1 for s in slides if s.type in conf_types)
 
         return SlidePreviewResponse(
-            raw_text=raw_text,
+            raw_text=raw_text, service_date=service_date, sections=sections,
             slides=slides,
             warnings=warnings,
             matched_corrections=matched_corrections,
@@ -1467,14 +1550,27 @@ class SlideGeneratorService:
         safe_deck_base = sanitize_filename(request.deck_name, max_len=95)
 
         export_dir = self.config_manager.export_folder()
+        if request.service_date is not None:
+            day = calendar_date(request.service_date)
+            if not day or any(s.type == "title" and calendar_date(s.date) != day for s in preview.slides):
+                raise SlideGeneratorError("Check the service date and title slide before building.", 422)
+            export_dir = export_dir / day.isoformat()
+            require_local_storage(export_dir)
+            # The date and service label survive even if a long theme is truncated.
+            name = sanitize_filename(request.service_name, 38) if request.service_name.strip() else "Service"
+            safe_deck_base = sanitize_filename(f"{day.isoformat()}_{name}_{safe_deck_base}", 95)
 
         conf_types = {"heading_confessions", "confession"}
         decks_to_build: list[tuple[str, str, list[SlideItem]]] = []
         if split_decks:
-            prayer_slides = [s for s in preview.slides if s.type not in conf_types]
+            readings = [s for s in preview.slides if s.type == "reading"]
+            if readings:
+                decks_to_build.append(("service", f"{safe_deck_base}_Bulletin", readings))
+            prayer_slides = [s for s in preview.slides if s.type not in conf_types and s.type != "reading"]
             conf_slides = [s for s in preview.slides if s.type in conf_types]
             if prayer_slides:
-                decks_to_build.append(("prayer_points", f"{safe_deck_base}_Prayer_Points", prayer_slides))
+                suffix = "Prayer_Points" if any(s.type == "point" for s in prayer_slides) else "Sermon"
+                decks_to_build.append(("prayer_points", f"{safe_deck_base}_{suffix}", prayer_slides))
             if conf_slides:
                 decks_to_build.append(("confessions", f"{safe_deck_base}_Confessions", conf_slides))
         else:

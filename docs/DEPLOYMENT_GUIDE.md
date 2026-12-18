@@ -23,7 +23,7 @@ A clean release includes a portable Python runtime (`python.exe` + `pythonw.exe`
 3. Find the active EasyWorship profile’s Resources directory. In **Settings → Folders** enter its existing subfolders ending in `Resources\Videos` and `Resources\Audio`. Check both active paths. Open **Media tools** to check tool status. Keep exports at `./data/exports` or another dedicated relative folder inside data.
 4. With internet available, prepare a short permitted video and MP3. Check playback and sound in EasyWorship. Disconnect internet, hard reload with Ctrl + Shift + R and confirm search, Twi paste, setlist and PowerPoint generation. Verify the actual projected output.
 5. Check a trimmed clip against the expected start, length and volume. Repeat with **Use full track**. With the internet disconnected, review a setlist with a media link and two similar song titles. Confirm the link stays paused, choose the correct saved arrangement and verify the exported words.
-6. Use the current bulletin. Confirm the service date and all scripture text with the service leader. In PowerPoint, check both decks for clipping, line breaks and font substitutions on the projection PC.
+6. Use the current bulletin. Confirm the service date and all scripture text with the service leader. Test a morning and evening build in the same date folder. Include a hymn and announcement. Confirm the titles, KJV continuation slides and service names. In PowerPoint, check every deck for clipping, line breaks and font substitutions on the projection PC. Repeat the hymn handoff on a phone if LAN access is enabled.
 7. Keep the working installation and a separate backup through the next rehearsal. Do not switch releases during a service.
 
 ## Optional phone and tablet access

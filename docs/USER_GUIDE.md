@@ -55,12 +55,24 @@ For a song needing review, choose a saved version or add it in Lyrics Rescue. Us
 
 ## IPHC slides
 
-1. Use **Load Sample** in an empty workspace to learn the format. For a service use a selectable-text PDF or paste text with the headings below.
-2. Choose **Original IPHC design** or upload a trusted .pptx based on it. A generic presentation may lack required slide styles.
-3. Select **Preview slides**. Compare the title, service date, point order and KJV text with the bulletin. Select a warning to jump to the affected field. Enter any missing date manually. Check for text overflow. If a reference changes, Sidekick clears its old verse. **Check edits** looks up the new verse. Verify missing passages manually.
-4. Use **Build PowerPoint**. By default the title and prayer points go into one deck and confessions into another. Open the reported files in PowerPoint to inspect line breaks and contrast.
+1. Practise with **Load sample**. For a service, upload a PDF with selectable text or paste the bulletin text and select **Preview slides**. A scanned photo needs a typed or pasted transcript. Use **Original IPHC design** or an approved template based on it.
+2. Read the date above **ORDER OF SERVICE** on the first page. Compare that with **Service date** in Sidekick. An event may run for several days. Its dates belong in the sermon details. If Sidekick is uncertain, confirm the suggested day or type the correct date and choose **Check edits**. Use a month name such as `13 December 2026` to avoid confusion.
+3. Check **Service name** and **Presentation name**. The initial suggestions use the printed starting time and the title. For a second service on the same day, use a different name such as Evening or Youth. Check any session times printed in the title slide details separately.
+4. Choose **Include in PowerPoint** sections. The sermon title, prayer points and confessions start selected when available. Add the order of service, vision and mandate, prophetic declaration, announcements or individual hymns. Missing sections may have unrecognised headings. Compare the list and wording with the original. Changing the selection keeps edits in the current preview.
+5. To prepare a hymn as an EasyWorship song, choose **Open in Lyrics** next to it. Check the words, repeats, spelling, language and slide breaks. When a single refrain is clearly marked, Sidekick repeats it at explicit refrain cues. **Save to vault** is optional. Copying also attempts a save. Switch back to Slides to continue. Editing a song in Lyrics does not change the PowerPoint slides.
+6. Review the slide cards. Select a warning to find the field. Change a scripture reference and choose **Check edits** to refill it from the offline KJV. A long passage may follow the prayer on its own slide. A chapter alone, such as Isaiah 61, needs verse numbers for text. Confirm those with the service leader or leave the chapter as a reference only. Check every quoted passage and any old announcements.
+7. Choose **Build PowerPoint**. Open every saved file in PowerPoint to inspect line breaks, sizes and contrast. With separate presentations enabled, optional sections go into a **Bulletin** presentation. The title and prayer points share a deck, and confessions have their own. Only selected groups produce files. Turn off separate presentations for one combined deck.
+
+The default folder for 13 December 2026 is `data\exports\2026-12-13\`. A typical filename is `2026-12-13_Morning_Fresh Oil 2026_Prayer_Points.pptx`. Repeat builds receive a number such as `(2)`. Check the filename before adding the presentation to the schedule.
+
+### Example pasted bulletin
 
 ```text
+13th December 2026 / 8:30AM-11:30AM
+ORDER OF SERVICE
+➢ Opening prayer
+➢ Sermon
+
 SERMON OF THE WEEK
 Title: A Grateful Heart
 

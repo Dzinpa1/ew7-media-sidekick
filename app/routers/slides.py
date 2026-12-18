@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 
+from app.services.bulletin import FirstPage
 from app.models import (
     CorrectionsResponse,
     CorrectionsUpdateRequest,
@@ -89,8 +90,9 @@ def parse_bulletin_pdf(
     fname = (file.filename or "").lower()
     if not fname.endswith(".pdf"):
         raise SlideGeneratorError("Please upload a valid .pdf bulletin file.", 400)
-    raw_text = svc.extract_pdf_text(read_upload(file))
-    return svc.preview_slides(SlidePreviewRequest(raw_text=raw_text, template_path=template_path))
+    layout = FirstPage()
+    raw_text = svc.extract_pdf_text(read_upload(file), layout=layout)
+    return svc.preview_slides(SlidePreviewRequest(raw_text=raw_text, template_path=template_path), layout=layout)
 
 
 @router.post("/preview", response_model=SlidePreviewResponse)

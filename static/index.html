@@ -889,12 +889,7 @@
               </div>
             </div>
 
-            <div class="slides-top-grid">
-              <label class="field">
-                <span>Presentation name</span>
-                <input type="text" class="input" id="slides-deck-name" name="slides_deck_name" value="IPHC_Sunday_Service" autocomplete="off" />
-              </label>
-
+            <div>
               <div class="field">
                 <label for="slides-template-select">PowerPoint template</label>
                 <div class="slides-template-row">
@@ -912,13 +907,12 @@
                 id="slides-raw-text" maxlength="100000"
                 name="slides_raw_text"
                 rows="9"
-                placeholder="Upload a PDF or paste the sermon, numbered prayer points and weekly confessions here…"
+                placeholder="Upload a bulletin PDF or paste the service date, headings and text here…"
               ></textarea>
             </label>
 
             <div class="slides-actions-row">
               <button type="button" class="btn btn-primary" id="btn-slides-preview">Preview slides</button>
-              <button type="button" class="btn btn-secondary" id="btn-slides-generate" disabled>Build PowerPoint</button>
             </div>
 
             <button class="btn btn-secondary" id="restore-bulletin" type="button" hidden>Restore previous bulletin and slide edits</button>
@@ -933,9 +927,41 @@
                 <h3>Review slides</h3>
                 <span class="results-count" id="slides-preview-summary">0 slides</span>
               </div>
-              <button type="button" class="btn btn-ghost btn-sm" id="btn-slides-recheck">Check edits</button>
+              <div class="slides-toolbar">
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-slides-recheck">Check edits</button>
+                <button type="button" class="btn btn-primary btn-sm" id="btn-slides-generate" disabled>Build PowerPoint</button>
+              </div>
             </div>
 
+            <section id="service-plan" aria-label="Service details">
+              <div class="service-meta">
+                <label class="field">
+                  <span>Service date</span>
+                  <input class="input" id="preview-slide-date-0" maxlength="80" placeholder="13 December 2026" aria-describedby="date-evidence" />
+                </label>
+                <label class="field">
+                  <span>Service name</span>
+                  <input class="input" id="service-name" maxlength="38" placeholder="Morning service" />
+                </label>
+                <label class="field">
+                  <span>Presentation name</span>
+                  <input class="input" id="slides-deck-name" maxlength="95" placeholder="Sermon or theme" autocomplete="off" />
+                </label>
+              </div>
+              <div class="service-info">
+                <span id="date-evidence"></span>
+                <label id="confirm-date-row" class="hygiene-toggle" hidden>
+                  <input id="confirm-date" type="checkbox" /> I checked this date against the bulletin
+                </label>
+              </div>
+              <div id="file-hint" class="mode-hint"></div>
+            </section>
+            <fieldset class="section-picker">
+              <legend>Include in PowerPoint</legend>
+              <div id="section-options"></div>
+              <div id="hymn-options"></div>
+              <div id="plan-summary" aria-live="polite" class="mode-hint"></div>
+            </fieldset>
             <div class="slides-warnings-box hidden" id="slides-warnings-box" role="status"></div>
             <div class="slides-preview-grid" id="slides-preview-grid"></div>
             <div class="review-footer">
@@ -1081,7 +1107,7 @@
 
                 <label class="inline-toggle">
                   <input type="checkbox" id="slide-cfg-split-decks" name="split_decks" checked />
-                  <span>Create separate presentations for prayer points and confessions</span>
+                  <span>Separate prayer points, confessions and extra bulletin sections into their own presentations</span>
                 </label>
 
                 <div class="form-feedback hidden" id="slide-config-feedback" role="status"></div>
@@ -1432,8 +1458,11 @@
           Correct the paths in Settings.
         </section>
         <section data-help="slides">
-          <h3>Build a service deck</h3>
-          Upload a text PDF or paste the bulletin. Select a warning to find the field to review. Verify the date and references, then check edits.
+          <h3>Prepare a weekly bulletin</h3>
+          Upload a text PDF or paste the bulletin. Check the date printed above Order of Service. Confirm a suggested date or enter it yourself.
+          Give each service on the same day a different name. Tick the sections to project.
+          Open in Lyrics sends a hymn to the editor for review. Save it there to keep it.
+          Select a warning to find the field to review. Verify the date and references, then check edits.
           Open the saved presentation before adding it to the schedule.
         </section>
       </div>

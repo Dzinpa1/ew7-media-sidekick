@@ -434,10 +434,18 @@ class SlideTemplatesResponse(BaseModel):
     default_template: str | None = None
 
 
+class ServiceDate(BaseModel):
+    iso: str = ""
+    display: str = ""
+    time: str = ""
+    confidence: Literal["high", "review", "missing", "manual"] = "missing"
+    evidence: str = "Enter the service date from the bulletin."
+
+
 class SlideItem(BaseModel):
     """Structured single slide description shared between preview and .pptx builder."""
 
-    type: Literal["title", "heading_points", "point", "heading_confessions", "confession"]
+    type: Literal["title", "heading_points", "point", "heading_confessions", "confession", "reading", "passage"]
     n: int | None = None
     title: str = ""
     date: str = ""
@@ -447,8 +455,16 @@ class SlideItem(BaseModel):
     verse: str = Field(default="", max_length=20000)
 
 
+class BulletinSection(BaseModel):
+    name: str
+    slides: list[SlideItem]
+    hymn: str = ""
+
+
 class SlidePreviewRequest(BaseModel):
     """Request body for POST /api/slides/preview."""
+
+    service_date_text: str | None = Field(default=None, max_length=80)
 
     raw_text: str | None = Field(default=None, max_length=100000)
     slides: list[SlideItem] | None = Field(default=None, max_length=250)
@@ -460,6 +476,8 @@ class SlidePreviewResponse(BaseModel):
     """Slide-by-slide preview and actionable warnings returned before building .pptx."""
 
     raw_text: str = ""
+    service_date: ServiceDate = Field(default_factory=ServiceDate)
+    sections: list[BulletinSection] = Field(default_factory=list)
     slides: list[SlideItem]
     warnings: list[str] = Field(default_factory=list)
     matched_corrections: list[str] = Field(default_factory=list)
@@ -474,6 +492,8 @@ class SlideGenerateRequest(BaseModel):
     """Request body for POST /api/slides/generate."""
 
     deck_name: str = Field(default="IPHC_Service", min_length=1)
+    service_date: str | None = Field(default=None, pattern=r"^20[0-9]{2}-[0-9]{2}-[0-9]{2}$")
+    service_name: str = Field(default="", max_length=55)
     raw_text: str | None = Field(default=None, max_length=100000)
     slides: list[SlideItem] | None = Field(default=None, max_length=250)
     template_path: str | None = None
@@ -483,7 +503,7 @@ class SlideGenerateRequest(BaseModel):
 class GeneratedDeckFile(BaseModel):
     """Single generated .pptx deck metadata."""
 
-    deck_type: Literal["prayer_points", "confessions", "combined"]
+    deck_type: Literal["prayer_points", "confessions", "service", "combined"]
     filename: str
     path: str
     slide_count: int

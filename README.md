@@ -9,7 +9,11 @@ Prepare songs, media and IPHC service decks on a Windows 10 or 11 projection PC.
 | Lyrics Rescue | Search by title, artist or chorus. Compare conflicting edits, copy or export with blank lines between slides. | Explicit online search through LRCLIB and web fallback |
 | Video & audio | Check destinations and tool status | Search, inspect, download, trim and level online media |
 | Setlist prep | Review a WhatsApp message, choose saved arrangements and retry unfinished rows | Fetch missing titles or download checked links |
-| IPHC slides | Parse text PDFs, look up KJV passages, jump to flagged fields and build PowerPoint decks | None |
+| IPHC slides | Read the service date, select sections, review hymns in Lyrics Rescue and build dated, editable decks with local KJV text | None |
+
+## Weekly bulletins
+
+In **IPHC Slides**, upload a selectable-text PDF or paste the bulletin. Check the service date against the line above **Order of Service**. The app keeps event dates separate. Choose the sections to project, review scripture warnings and build the presentations. Dated exports stay inside the configured church data folder. See the [volunteer walkthrough](docs/USER_GUIDE.md#iphc-slides) for a second service or a missing date.
 
 ## Before a service
 

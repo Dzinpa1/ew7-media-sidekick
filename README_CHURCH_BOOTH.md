@@ -14,7 +14,8 @@ If the clipboard fails, press **Ctrl + C** on the selected text. If saved lyrics
 
 - **Media** shows where finished files go. If **Check folders** appears, select it and verify both paths. A local fallback file will not appear automatically in EasyWorship.
 - **Setlist** starts in Vault only. Links stay paused. Use **Choose from vault** for a specific arrangement. Review **Select unfinished** before retrying.
-- **Slides** needs a preview before building. Select a warning to jump to the issue. Verify the date and Bible passages, re-check changes and open both decks before projection.
+- **Slides** reads the date above **Order of Service**. Check it against the PDF and name the service, such as Morning or Evening. Select the sections to include. Use **Open in Lyrics** for a hymn.
+- Choose **Check edits**, review every flagged passage and select **Build PowerPoint**. Open each presentation in the dated export folder before projection.
 - **Stop** by waiting for jobs to finish, right-clicking the Sidekick icon in the Windows system tray, and choosing **Exit Sidekick** (or running `stop_sidekick.bat`). Closing the browser tab alone leaves Sidekick running in the tray.
 
 See the [volunteer guide](docs/USER_GUIDE.md) and [installation and recovery manual](docs/DEPLOYMENT_GUIDE.md). Keep the previous working installation until rehearsal succeeds.

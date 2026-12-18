@@ -437,7 +437,7 @@ def test_bad_whatsapp_trim_never_downloads_full_track(booth, monkeypatch):
 def test_pdf_respects_chosen_template_and_flags_blank_date(booth, monkeypatch):
     _, state, client = booth
     service = state.slide_service
-    monkeypatch.setattr(service, "extract_pdf_text", lambda _: "SERMON OF THE WEEK\nTitle: Joy\n1. Pray for peace.")
+    monkeypatch.setattr(service, "extract_pdf_text", lambda _, **kwargs: "SERMON OF THE WEEK\nTitle: Joy\n1. Pray for peace.")
     template = service.get_default_template_path()
     uploaded = service.save_uploaded_template("Choir.pptx", template.read_bytes())
     response = client.post("/api/slides/parse-pdf", files={"file": ("Sunday.pdf", b"example")},
