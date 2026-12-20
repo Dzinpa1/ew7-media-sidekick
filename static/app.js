@@ -231,6 +231,37 @@
 
   const scripturePrep = globalThis.createScripturePrep(copyTextToClipboard);
 
+  const designer = globalThis.createSlideDesigner(showToast);
+  const openDesign = document.getElementById("design-slides");
+  const templatePath = () => elements.slidesTemplateSelect.value || null;
+  openDesign.onclick = () => {
+    if (!currentSlidesData.length || !templateChecked) {
+      showToast("Choose slides and check edits first.", "warning");
+      return;
+    }
+    const items = currentSlidesData;
+    designer.slides(items, templatePath(), (styles, fit) => {
+      items.forEach((slide, i) => { slide.design = styles[i]; });
+      editedSlides = true;
+      elements.slidesOutputBox.classList.add("hidden");
+      const messages = currentWarnings.filter(w => !/^Slide \d+ \(design\)/.test(w));
+      fit.forEach((issue,i) => { if (issue) messages.push("Slide " + (i+1) + " (design): " + issue); });
+      renderCards(messages);
+      showToast("Design applied to the slide review.", "ok");
+    });
+  };
+  document.getElementById("design-scripture").onclick = () => {
+    const source = scripturePrep.selection();
+    if (!source) {
+      showToast("Choose a scripture after the checklist is ready.", "warning");
+      return;
+    }
+    const same = source.raw === previewSource;
+    designer.scriptures(source, templatePath(), same && (confirmRow.hidden || confirmDate.checked) ? serviceISO : "",
+      same ? serviceName.value.trim() : "");
+  };
+  let currentWarnings = [];
+
   const SAMPLE_SLIDES_TEXT = [
     "20th December 2026 / 8:30AM-11:30AM",
     "ORDER OF SERVICE",
@@ -2346,6 +2377,7 @@
 
   function setReviewAction(ready) {
     templateChecked = ready;
+    openDesign.disabled = !ready || !currentSlidesData.length;
     ready = ready && currentSlidesData.length > 0 && !!serviceISO && (confirmRow.hidden || confirmDate.checked);
     elements.btnSlidesGenerate.disabled = !ready;
     reviewAction.textContent = ready ? "Build PowerPoint" : "Check edits";
@@ -2415,6 +2447,9 @@
   }
 
   function renderCards(warnings) {
+    currentWarnings = warnings;
+    openDesign.textContent = currentSlidesData.some(s => s.design && Object.values(s.design).some(v => v != null))
+      ? "Edit design" : "Slide designer";
     elements.slidesPreviewSummary.textContent = groups.filter(g => g.selected).length + " of " + groups.length +
       " sections selected · " + currentSlidesData.length + " slides";
     // Warnings panel
@@ -2705,6 +2740,7 @@
     elements.btnSlidesUploadPdf.disabled = true;
     elements.btnSlidesSample.disabled = true;
     elements.btnSlidesGenerate.textContent = "Building PowerPoint…";
+    openDesign.disabled = true;
     document.getElementById("service-plan").inert = true;
     elements.slideCfgSplitDecks.disabled = true;
     try {

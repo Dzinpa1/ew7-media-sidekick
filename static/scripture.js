@@ -61,6 +61,7 @@ globalThis.createScripturePrep = function createScripturePrep(copyText) {
     rows = [];
     active = 0;
     card.hidden = true;
+    document.getElementById("kjv-results").hidden = true;
     expand(false);
     id("error").hidden = true;
     list.replaceChildren();
@@ -324,5 +325,7 @@ globalThis.createScripturePrep = function createScripturePrep(copyText) {
     }
   };
 
-  return {card, scan, clear, sourceChanged(text) { if (text !== raw) clear(); }};
+  return {card, scan, clear, selection() {
+    return sheet && !saving && rows.length ? {raw, sheet, rows:[...rows], active} : null;
+  }, sourceChanged(text) { if (text !== raw) clear(); }};
 };

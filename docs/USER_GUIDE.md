@@ -96,6 +96,27 @@ Save typography, template selection or correction rules before making detailed p
 
 **Resume or start another service.** Reopen the same bulletin to recover saved corrections and marks on the booth PC. Changing its text can start a separate checklist. Use **Refresh** to see another operator’s changes. If a save conflicts, close the editor or assistant, refresh, check the latest list and retry the change. For a new schedule using the same bulletin, agree with the other operators before choosing **Reset progress**. This clears all marks for that bulletin and keeps the corrections.
 
+## Slide designer
+
+For the usual IPHC look, build the presentation with the original template. To customise it, check the text in **Review slides**, choose **Check edits** if needed, then open **Slide designer**.
+
+1. Choose **All slides** to change the selected slides together. Use the thumbnail strip or arrows to find a slide, then choose **This slide** for an exception. A global change to a single property, such as colour, keeps other properties. Applying a preset replaces the design of every slide in the chosen scope.
+2. Set the font, size in points, colour, bold, italic, underline, alignment and line spacing. The size field shows the template’s main text size as a hint. A typed size applies to all text on the affected slides. Clear it to recover the template’s different heading and body sizes.
+3. Choose a solid background or a local PNG or JPEG. Images are centred and cropped to widescreen. Choose **Add logo** for a separate picture, then set its corner and size. Transparent PNG works well. Use still images up to 8 MB and 16 megapixels.
+4. Use **Check slides** when a warning appears. Inspect small type, text spilling out of its box, logos over the words and low contrast. For photos, check contrast by eye. Use the expand button to rehearse full screen. Use left and right arrows to navigate and Escape to leave the preview. Sidekick does not send these slides to EasyWorship.
+5. Use **Undo** or **Redo** during this session. Ctrl+Z and Ctrl+Y work outside text and selection controls. **Original** restores the background. **Restore template** removes all design changes in the selected scope.
+6. **Save preset** stores the displayed slide’s formatting and images under a new name on the booth PC. The preset contains no bulletin wording. Choose **Apply design** to return to the review, then **Build PowerPoint** to create the files. You can edit the text and logo in PowerPoint.
+
+A browser reload or a fresh bulletin preview clears current slide edits. Save a preset to reuse a style. PowerPoint can substitute fonts or wrap words differently from the browser. Check the actual presentation on the booth PC.
+
+### KJV scripture presentations
+
+Open **Prepare** and correct the checklist first. For the sermon alone, choose **Sermon**. Use **Unique only** to skip repeated passages. Choose **KJV PowerPoint**. The current passage starts selected. Check individual passages or use **Select view** to include all valid entries shown. The arrows change export order only. Check both the written date and the service name, especially when preparing a second service.
+
+Choose **One combined presentation** or **One presentation per passage**, then **Design slides**. Each verse has its own editable slide with its reference and KJV label. A whole chapter includes every verse after confirmation. Use up to 40 passages and 250 slides at a time. Split longer selections. Choose **Save PowerPoint** to write to the dated export folder on the booth PC.
+
+If another operator changes the checklist, close the designer and passage picker, refresh the checklist and check the selection again. Exporting preserves the preparation marks. Choose the requested translation in EasyWorship for regular projection.
+
 ## Using a phone
 
 Ask the booth operator for the private LAN address and current sign-in (visible on the booth PC in **Settings → Preferences** and in the system tray menu under **Show LAN Login...**). Exports and downloads land on the booth PC. Copy uses your phone’s clipboard. Open the saved song on the PC to paste into EasyWorship. Only the booth PC can change general Settings or update yt-dlp.

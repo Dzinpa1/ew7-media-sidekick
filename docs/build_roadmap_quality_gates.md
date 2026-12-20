@@ -1,12 +1,28 @@
 # EasyWorship 7 Media Sidekick — Build Progress & Quality-Gate Log
 
-**Current phase** · Stage 5B, intelligent scripture preparation · 18 December 2026
+**Current phase** · Stage 6, offline slide designer and KJV presentations · 20 December 2026
+
+## Stage 6 verification
+
+Branch `stage-6-slide-designer` builds on Stage 5B commit `d777882`. Main remains at `3977c29`. The pre-build blueprint and earlier logs are historical records. See the [current technical reference](TECHNICAL_REFERENCE.md) for the active storage, API and packaging details.
+
+| Check | Result |
+| --- | --- |
+| Automated checks with warnings treated as errors | 248 passed, four Windows-only tests skipped |
+| Deno check and lint, Node syntax | Passed for all three local scripts |
+| Offline Chromium checks | 64 views, nine cache-disabled reloads, zero unexpected console or page errors and zero external requests. The intentional simultaneous-save conflict raised the expected 409. |
+| Actual 6 and 13 December bulletins | Generated and reopened 21 files containing 180 editable slides across service and scripture scenarios. Each issue was tested with separate and combined KJV exports. |
+| Browser export check | Reopened 15 files from both issues and rendered 93 slides in LibreOffice. Alphanumeric slide text survived conversion. Browser accessibility checks covered both themes at four widths in each designer workflow. |
+| Packaging and upgrade | Fixture tests passed, including preserved design files. The local checkout lacks Windows media binaries. |
+| Hardware | Windows PowerPoint, installed translations, projection equipment and physical USB deployment still need rehearsal. |
+
+The designer uses original template shapes. Local changes support whole selections and individual slides. The prayer point and confession defaults are unchanged. A real template background exceeded the user upload size limit, so preview decoding now downsamples the original photo without changing the export. Keyboard undo and redo work after a toolbar button loses focus. Rechecks now flag potential overflow after text changes.
 
 ## Delivery sequence
 
 - **Stages 1–5** retain the Windows tray and redirected Desktop work, offline interface, four workflows, bulletin dates and editable service details. Keep the original IPHC design available.
 - **Stage 5B** adds a full-bulletin checklist, KJV review, corrections, shared progress and manual reference transfer to EasyWorship. PowerPoint starts with prayer points and confessions only. Acceptance includes both December PDFs, eight sermon passages covering 28 verses on 6 December and shared progress for the repeated Psalm on 13 December. Rehearse on the physical church PC before deployment.
-- **Stage 6** delivers the visual PowerPoint designer and optional scripture exports. Use reviewed references to produce individual passage presentations or a combined presentation in the chosen order. Keep text editable, identify the translation, check overflow and retain the existing default selection. EasyWorship remains the primary scripture projection tool.
+- **Stage 6** delivered the visual PowerPoint designer and optional scripture exports. Use reviewed references to produce individual passage presentations or a combined presentation in the chosen order. Keep text editable, identify the translation, check overflow and retain the existing default selection. EasyWorship remains the primary scripture projection tool.
 - **Stage 6B** evaluates native EasyWorship integration on a Windows test installation using documented, supported interfaces. Test translation choice, highlighting, scheduling, cancellation and failure recovery with a disposable schedule. Record evidence and a go or no-go decision. Preserve manual copying and explicit operator control. Exclude internal database access and unlicensed translation copying.
 - **Later release work** covers export management, service history and retrieval, Windows USB verification and the church hardware rehearsal. Earlier acceptance records below describe their respective builds.
 

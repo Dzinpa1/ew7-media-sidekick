@@ -855,45 +855,45 @@ def fill_confession(slide: Any, item: SlideItem, config: SlideConfig) -> None:
     set_box(body_shape, x=0.6, w=W, y=0.95, h=5.6, anchor="ctr")
 
 
+def compose_slide(prs: Any, protos: dict[str, Any], item: SlideItem, config: SlideConfig) -> Any:
+    """Fill the same editable template shapes for the visual preview and the deck."""
+    style = "confession" if item.type in {"reading", "passage"} else item.type
+    if style not in protos:
+        raise SlideGeneratorError("The template is missing the " + style + " slide style.")
+    new_slide = clone_slide(prs, protos[style])
+    if item.type == "title":
+        fill_title(new_slide, item, config)
+    elif item.type == "point":
+        fill_point(new_slide, item, config)
+    elif item.type == "confession":
+        fill_confession(new_slide, item, config)
+    elif item.type in {"reading", "passage"}:
+        # Use editable paragraphs in a clone, never alter the source master.
+        shape = _text_shapes(new_slide)[0]
+        heading, text = (item.ref, item.verse) if item.type == "passage" else (item.title, item.body)
+        lines = text.splitlines()
+        floor = config.verse_font_min if item.type == "passage" else config.confession_font_min
+        size = fit_size(lines, 12.13, 4.9, size_range(config.confession_font_max, floor), 1.12)
+        set_paragraphs(shape, [(heading, 22, 1.1)] + [(line, size, 1.12) for line in lines])
+        _style_para(_paras(shape)[0], config.muted_color.lstrip("#"), True, False, 0, 0)
+        set_box(shape, x=0.6, w=12.13, y=0.65, h=6.2, anchor="ctr")
+    return new_slide
+
+
 def build_from_template(
-    slides: list[SlideItem],
-    template_path: Path,
-    output_pptx: Path,
-    config: SlideConfig,
+    slides: list[SlideItem], template_path: Path, output_pptx: Path, config: SlideConfig,
+    data_dir: Path | None = None,
 ) -> None:
-    """Clone matching prototype slides from template_path and save deck to output_pptx."""
+    """Apply optional design overrides to clones, leaving the original intact."""
+    from app.services.designer import apply_design
+
     prs = Presentation(str(template_path))
     n_orig = len(prs.slides)
     protos = find_prototypes(prs)
-    def style(item: SlideItem) -> str:
-        return "confession" if item.type in {"reading", "passage"} else item.type
-
-    needed = {style(s) for s in slides}
-    missing = [k for k in sorted(needed) if k not in protos]
-    if missing:
-        raise SlideGeneratorError(
-            "The template deck is missing these slide styles: " + ", ".join(missing),
-            status_code=400,
-        )
-
     for item in slides:
-        new_slide = clone_slide(prs, protos[style(item)])
-        if item.type == "title":
-            fill_title(new_slide, item, config)
-        elif item.type == "point":
-            fill_point(new_slide, item, config)
-        elif item.type == "confession":
-            fill_confession(new_slide, item, config)
-        elif item.type in {"reading", "passage"}:
-            # Use editable paragraphs in a clone, never alter the source master.
-            shape = _text_shapes(new_slide)[0]
-            heading, text = (item.ref, item.verse) if item.type == "passage" else (item.title, item.body)
-            lines = text.splitlines()
-            floor = config.verse_font_min if item.type == "passage" else config.confession_font_min
-            size = fit_size(lines, 12.13, 4.9, size_range(config.confession_font_max, floor), 1.12)
-            set_paragraphs(shape, [(heading, 22, 1.1)] + [(line, size, 1.12) for line in lines])
-            _style_para(_paras(shape)[0], config.muted_color.lstrip("#"), True, False, 0, 0)
-            set_box(shape, x=0.6, w=12.13, y=0.65, h=6.2, anchor="ctr")
+        new_slide = compose_slide(prs, protos, item, config)
+        if item.design and data_dir is not None:
+            apply_design(prs, new_slide, item.design, data_dir)
 
     sldIdLst = prs.slides._sldIdLst
     for sldId in list(sldIdLst)[:n_orig]:
@@ -1518,6 +1518,10 @@ class SlideGeneratorService:
                     f"Template '{tpl_path.name}' is missing required slide styles: {', '.join(missing)}."
                 )
 
+        if template_ok and any(item.design for item in slides):
+            from app.services.designer import design_warnings
+            warnings.extend(design_warnings(slides, tpl_path, config))
+
         conf_types = {"heading_confessions", "confession"}
         prayer_count = sum(1 for s in slides if s.type not in conf_types and s.type != "reading")
         conf_count = sum(1 for s in slides if s.type in conf_types)
@@ -1584,6 +1588,13 @@ class SlideGeneratorService:
         else:
             decks_to_build.append(("combined", f"{safe_deck_base}_Slides", preview.slides))
 
+        return self.publish(decks_to_build, template_path, export_dir, config, preview.warnings)
+
+    def publish(
+        self, decks_to_build: list[tuple[str, str, list[SlideItem]]], template_path: Path,
+        export_dir: Path, config: SlideConfig, warnings: list[str],
+    ) -> SlideGenerateResponse:
+        """Stage all requested files before publishing any of them."""
         job_dir = self.config_manager.temp_dir / f"slides-{uuid.uuid4().hex[:10]}"
         generated: list[GeneratedDeckFile] = []
 
@@ -1592,7 +1603,7 @@ class SlideGeneratorService:
         try:
             for deck_type, base_name, deck_slides in decks_to_build:
                 staged_path = job_dir / f"{base_name}.pptx"
-                build_from_template(deck_slides, template_path, staged_path, config)
+                build_from_template(deck_slides, template_path, staged_path, config, self.config_manager.data_dir)
             for deck_type, base_name, deck_slides in decks_to_build:
                 staged_path = job_dir / f"{base_name}.pptx"
                 delivered = atomic_deliver(staged_path, export_dir, base_name, ".pptx")
@@ -1615,4 +1626,4 @@ class SlideGeneratorService:
             if job_dir.exists():
                 self.config_manager.clear_staging(job_dir)
 
-        return SlideGenerateResponse(files=generated, warnings=preview.warnings)
+        return SlideGenerateResponse(files=generated, warnings=warnings)

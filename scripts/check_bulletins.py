@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.config import ConfigManager
 from app.models import SlideGenerateRequest, SlidePreviewRequest
 from app.services.bulletin import FirstPage
+from app.services.designer import Layout, ScriptureDeck, layout as visual_layout, scripture_deck
 from app.services.scripture import Prepare, lookup, prepare
 from app.services.slide_generator import SlideGeneratorService
 
@@ -69,6 +70,27 @@ def check(service: SlideGeneratorService, path: Path, day: int):
             for slide in deck.slides:
                 assert any(s.has_text_frame and s.text.strip() for s in slide.shapes)
         print(expected, label, len(slides), "slides in", len(built.files), "decks")
+    scene = visual_layout(service, Layout(slides=result.slides + extra))
+    assert len(scene["pages"]) == len(result.slides + extra)
+    assert len(scene["pictures"]) == 2
+    selected = [i for i, e in enumerate(plan.entries) if e.source == "Sermon"]
+    request = dict(raw_text=text, revision=plan.revision, indices=selected, service_date=expected,
+                   service_name="Morning")
+    scripture_preview = scripture_deck(service, ScriptureDeck(**request))
+    count = sum(e.count for e in sermon)
+    assert len(scripture_preview["pages"]) == count == (28 if day == 6 else 2)
+    for mode in ("combined", "individual"):
+        built = scripture_deck(service, ScriptureDeck(
+            **request, mode=mode, designs=[{"font":"Tahoma", "color":"#FFFFFF"}] * count))
+        assert len(built.files) == (1 if mode == "combined" else len(selected))
+        labels = []
+        for deck in built.files:
+            for slide in Presentation(deck.path).slides:
+                heading, body = slide.shapes[0].text.split("\n",1)
+                assert body.strip() and heading.endswith("KJV")
+                labels.append(heading)
+        assert labels == scripture_preview["labels"]
+        print(expected, "KJV", mode, count, "slides across", len(built.files), "file" if len(built.files) == 1 else "files")
     assert prepare(Prepare(raw_text=text), service) == plan
     assert not list(service.config_manager.temp_dir.iterdir())
 

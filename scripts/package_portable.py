@@ -68,6 +68,7 @@ REQUIRED_RUNTIME_PACKAGES = (
     "ddgs",
     "pypdf",
     "pptx",
+    "PIL",
     "python_multipart",
 )
 
@@ -348,6 +349,9 @@ def audit_bundle(bundle_dir: Path) -> None:
         bundle_dir / "static" / "index.html",
         bundle_dir / "static" / "styles.css",
         bundle_dir / "static" / "app.js",
+        bundle_dir / "static" / "designer.js",
+        bundle_dir / "static" / "designer.css",
+        bundle_dir / "app" / "services" / "designer.py",
         bundle_dir / "static" / "scripture.js",
         bundle_dir / "static" / "scripture.css",
         bundle_dir / "app" / "services" / "scripture.py",

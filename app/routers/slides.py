@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
+from typing import Literal
+
+from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFile
 
 from app.services.bulletin import FirstPage
-from app.services import scripture
+from app.services import designer, scripture
 from app.models import (
     CorrectionsResponse,
     CorrectionsUpdateRequest,
@@ -33,6 +35,40 @@ def read_upload(file: UploadFile) -> bytes:
 def get_slide_service(request: Request) -> SlideGeneratorService:
     """Retrieve the active SlideGeneratorService from FastAPI app state."""
     return request.app.state.slide_service
+
+
+@router.post("/designer/layout")
+def design_layout(payload: designer.Layout, svc: SlideGeneratorService = Depends(get_slide_service)):
+    return designer.layout(svc, payload)
+
+
+@router.get("/designer/presets", response_model_exclude_none=True)
+def list_presets(svc: SlideGeneratorService = Depends(get_slide_service)) -> list[designer.Preset]:
+    return designer.presets(svc)
+
+
+@router.post("/designer/presets", response_model_exclude_none=True)
+def save_preset(payload: designer.Preset, svc: SlideGeneratorService = Depends(get_slide_service)) -> list[designer.Preset]:
+    return designer.presets(svc, payload)
+
+
+@router.post("/designer/images/{kind}")
+def save_image(kind: Literal["logo", "background"], file: UploadFile = File(...),
+               svc: SlideGeneratorService = Depends(get_slide_service)):
+    data = file.file.read(8 * 1024**2 + 1)
+    return {"key": designer.store_image(svc.config_manager.data_dir, data, kind)}
+
+
+@router.get("/designer/images/{kind}/{key}")
+def read_image(kind: Literal["logo", "background"], key: str,
+               svc: SlideGeneratorService = Depends(get_slide_service)):
+    data = designer.asset(svc.config_manager.data_dir, key, kind)
+    return Response(data, media_type="image/png" if kind == "logo" else "image/jpeg")
+
+
+@router.post("/designer/scriptures")
+def design_scriptures(payload: designer.ScriptureDeck, svc: SlideGeneratorService = Depends(get_slide_service)):
+    return designer.scripture_deck(svc, payload)
 
 
 @router.post("/scriptures", response_model=scripture.Sheet)

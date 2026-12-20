@@ -48,7 +48,7 @@ class AppSettings(BaseModel):
     @classmethod
     def local_exports(cls, value: str) -> str:
         parts = PureWindowsPath(value).parts
-        reserved = {"templates", "scripture_prep", "dev_ew7", "config.json", "slide_config.json", "corrections.txt",
+        reserved = {"templates", "scripture_prep", "slide_designs", "dev_ew7", "config.json", "slide_config.json", "corrections.txt",
                     "bible_cache.json", "kjv_bible.json", "sidekick.pid", "sidekick.log", "sidekick.log.1",
                     "vault.db", "vault.db-shm", "vault.db-wal", "vault.db-journal"}
         if len(parts) < 2 or parts[0] != "data" or parts[1].casefold() in reserved:
@@ -442,6 +442,24 @@ class ServiceDate(BaseModel):
     evidence: str = "Enter the service date from the bulletin."
 
 
+class SlideDesign(BaseModel, extra="forbid"):
+    """Sparse overrides. Missing values inherit the original IPHC shapes."""
+
+    font: Literal["Tahoma", "Arial", "Calibri", "Aptos", "Georgia", "Verdana",
+                  "Segoe UI", "Times New Roman", "Trebuchet MS"] | None = None
+    size: int | None = Field(default=None, ge=10, le=96)
+    color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    bold: bool | None = None
+    italic: bool | None = None
+    underline: bool | None = None
+    align: Literal["left", "center", "right", "justify"] | None = None
+    spacing: float | None = Field(default=None, ge=0.9, le=2.0, allow_inf_nan=False)
+    background: str | None = Field(default=None, pattern=r"^(#[0-9A-Fa-f]{6}|[0-9a-f]{64})$")
+    logo: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    corner: Literal["top-left", "top-right", "bottom-left", "bottom-right"] | None = None
+    scale: int | None = Field(default=None, ge=5, le=20)
+
+
 class SlideItem(BaseModel):
     """Structured single slide description shared between preview and .pptx builder."""
 
@@ -453,6 +471,7 @@ class SlideItem(BaseModel):
     body: str = Field(default="", max_length=12000)
     ref: str = Field(default="", max_length=240)
     verse: str = Field(default="", max_length=20000)
+    design: SlideDesign | None = None
 
 
 class BulletinSection(BaseModel):
@@ -503,7 +522,7 @@ class SlideGenerateRequest(BaseModel):
 class GeneratedDeckFile(BaseModel):
     """Single generated .pptx deck metadata."""
 
-    deck_type: Literal["prayer_points", "confessions", "service", "combined"]
+    deck_type: Literal["prayer_points", "confessions", "service", "combined", "scripture"]
     filename: str
     path: str
     slide_count: int

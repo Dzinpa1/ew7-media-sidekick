@@ -16,12 +16,14 @@ Open **Slides** and upload the bulletin. Choose **Live assistant** and jump to t
 
 For rehearsal, open **Prepare → Unique only**. Add each checked passage to the EasyWorship schedule, then choose **Mark prepared**. Repeated references share a mark.
 
+For a KJV backup presentation, choose **Prepare → KJV PowerPoint**, select the passages, check the date and choose **Design slides → Save PowerPoint**. Use EasyWorship for NIV or other installed translations.
+
 ## Before going live
 
 - **Media** shows where finished files go. If **Check folders** appears, select it and verify both paths. A local fallback file will not appear automatically in EasyWorship.
 - **Setlist** starts in Vault only. Links stay paused. Use **Choose from vault** for a specific arrangement. Review **Select unfinished** before retrying.
 - **Slides** reads the date above **Order of Service**. Check it against the PDF and name the service, such as Morning or Evening. Prayer points and confessions start selected. Add other sections if needed. Use **Open in Lyrics** for a hymn.
-- Choose **Check edits**, review every flagged passage and select **Build PowerPoint**. Open each presentation in the dated export folder before projection.
+- Choose **Check edits** and review every flagged passage. For custom formatting, open **Slide designer**, choose **All slides** or **This slide**, preview the result and choose **Apply design**. Select **Build PowerPoint**. Open each presentation in the dated export folder before projection.
 - **Stop** by waiting for jobs to finish, right-clicking the Sidekick icon in the Windows system tray, and choosing **Exit Sidekick** (or running `stop_sidekick.bat`). Closing the browser tab alone leaves Sidekick running in the tray.
 
 See the [volunteer guide](docs/USER_GUIDE.md) and [installation and recovery manual](docs/DEPLOYMENT_GUIDE.md). Keep the previous working installation until rehearsal succeeds.

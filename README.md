@@ -17,6 +17,8 @@ In **IPHC Slides**, upload a selectable-text PDF or paste the bulletin. Check th
 
 **Preparing only scriptures?** Choose **Prepare** after uploading the PDF, or **Find scriptures** for pasted text. The [scripture checklist](docs/USER_GUIDE.md#scripture-preparation) covers the full bulletin even when every PowerPoint section is off. Copy the reference to EasyWorship, choose an installed translation there and check the selection before adding it to the schedule.
 
+**Designing slides?** After checking the slides, open [Slide designer](docs/USER_GUIDE.md#slide-designer) to preview the original IPHC layout, style the whole selection or adjust one slide and save a reusable preset. Under **Prepare → KJV PowerPoint** you can also save selected passages in a combined presentation or as separate files. These optional exports leave the EasyWorship checklist unchanged.
+
 ## Before a service
 
 - Open **Settings → Folders** on the booth PC. **Check folders** means some media may save outside EasyWorship. Confirm both paths under **Video & Audio → Media destinations**.
@@ -46,6 +48,6 @@ start_sidekick.bat
 
 Need console output for debugging? Run `start_sidekick_console.bat`. To stop a running tray instance cleanly from the command line, run `stop_sidekick.bat`.
 
-Supply trusted Windows builds of `yt-dlp.exe`, `deno.exe`, `ffmpeg.exe` and `ffprobe.exe` under `bin` for media and packaging. The vault and slides work without them. Check JavaScript with `bin\deno.exe check static\app.js static\scripture.js`. No Node build or external UI assets are required. Run one server per installation.
+Supply trusted Windows builds of `yt-dlp.exe`, `deno.exe`, `ffmpeg.exe` and `ffprobe.exe` under `bin` for media and packaging. The vault and slides work without them. Check JavaScript with `bin\deno.exe check static\app.js static\scripture.js static\designer.js`. No Node build or external UI assets are required. Run one server per installation.
 
 The historical blueprint and verification ledger in the source tree record earlier milestones. The linked guides describe the current behavior.
