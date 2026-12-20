@@ -48,7 +48,7 @@ class AppSettings(BaseModel):
     @classmethod
     def local_exports(cls, value: str) -> str:
         parts = PureWindowsPath(value).parts
-        reserved = {"templates", "scripture_prep", "slide_designs", "dev_ew7", "config.json", "slide_config.json", "corrections.txt",
+        reserved = {"export_history", "templates", "scripture_prep", "slide_designs", "dev_ew7", "config.json", "slide_config.json", "corrections.txt",
                     "bible_cache.json", "kjv_bible.json", "sidekick.pid", "sidekick.log", "sidekick.log.1",
                     "vault.db", "vault.db-shm", "vault.db-wal", "vault.db-journal"}
         if len(parts) < 2 or parts[0] != "data" or parts[1].casefold() in reserved:
@@ -507,7 +507,18 @@ class SlidePreviewResponse(BaseModel):
     confession_slide_count: int = 0
 
 
-class SlideGenerateRequest(BaseModel):
+class ExportOptions(BaseModel):
+    on_conflict: Literal["ask", "version", "replace"] = "version"
+    confirmation: str = Field(default="", pattern=r"^(?:[a-f0-9]{64})?$")
+    theme: str = Field(default="", max_length=250)
+
+
+class ExportConflict(BaseModel):
+    filenames: list[str]
+    confirmation: str
+
+
+class SlideGenerateRequest(ExportOptions):
     """Request body for POST /api/slides/generate."""
 
     deck_name: str = Field(default="IPHC_Service", min_length=1)
@@ -522,6 +533,7 @@ class SlideGenerateRequest(BaseModel):
 class GeneratedDeckFile(BaseModel):
     """Single generated .pptx deck metadata."""
 
+    id: str
     deck_type: Literal["prayer_points", "confessions", "service", "combined", "scripture"]
     filename: str
     path: str
@@ -531,6 +543,8 @@ class GeneratedDeckFile(BaseModel):
 class SlideGenerateResponse(BaseModel):
     """Response returned by POST /api/slides/generate."""
 
+    desktop: bool = False
+    conflict: ExportConflict | None = None
     files: list[GeneratedDeckFile]
     warnings: list[str] = Field(default_factory=list)
 

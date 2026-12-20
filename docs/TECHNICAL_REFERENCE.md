@@ -12,7 +12,7 @@ Run a single Uvicorn worker. FastAPI serves local static assets and synchronous 
 | app/config.py, app/database.py | Validated config, per-operation SQLite connections, vault queries and writes |
 | app/services | Lyrics, media, WhatsApp and IPHC domain logic |
 | app/progress.py | In-memory job retention, SSE snapshots, resume and heartbeat |
-| data | config.json, slide_config.json, corrections.txt, bible_cache.json, vault.db and companions, templates, scripture_prep, slide_designs, exports, dev_ew7 fallback |
+| data | config.json, slide_config.json, corrections.txt, bible_cache.json, vault.db and companions, templates, scripture_prep, slide_designs, exports, export_history, dev_ew7 fallback |
 | temp | Disposable per-job staging. Startup attempts removal of entries older than one hour. |
 | reference_v1_1 | Immutable default PowerPoint and KJV JSON. The legacy Python file is source history only. |
 | scripts/package_portable.py | Release assembly, SHA-256 verification, staged update and rollback |
@@ -21,7 +21,7 @@ No EasyWorship database integration exists. Do not use the internal Songs.db for
 
 SQLite checks WAL availability at startup and uses a five-second busy timeout. Only initialization may create the vault. Each connection checks the local vault and its journal files for links. A missing vault during a session returns 503. Stop and restore a complete backup before restarting. A write takes BEGIN IMMEDIATE before comparing folded title and artist. Search normalizes diacritics and Ghanaian letters, ranks title and artist before body matches, and scores candidates in Python. This is a scan, so benchmark representative large vaults on the booth PC. The timing test uses a small fixture. The title and artist are the upsert identity. There is no revision history.
 
-Config writes use sibling temporary files and replacement. Malformed settings are backed up before recovery. Unsafe legacy export locations revert to the local default on load. Exports and media use a shared process lock around collision numbering and publication. Cross-volume delivery copies to a hidden-name .ew7tmp beside the target before publication. Windows uses a non-replacing rename. POSIX uses a hard link and unlinks the staged file. A competing writer causes a numbered retry. Each file publishes atomically. Multi-file deck delivery attempts rollback on I/O failure. A crash between file operations can still leave partial sets. A vault save and text export are separate operations.
+Config writes use sibling temporary files and replacement. Malformed settings are backed up before recovery. Unsafe legacy export locations revert to the local default on load. Text exports and media use a shared process lock around collision numbering and publication. Cross-volume delivery copies to a hidden-name .ew7tmp beside the target before publication. Windows uses a non-replacing rename. POSIX uses a hard link and unlinks the staged file. A competing writer causes a numbered retry. Each file publishes atomically. PowerPoint publication uses the separate recovery protocol below. A vault save and text export are separate operations.
 
 ## Offline interface
 
@@ -45,6 +45,10 @@ All paths below start with /api. JSON is the default. Multipart endpoints expect
 | POST /setlist/parse, /setlist/run | Offline checklist or run checked items sequentially. Send vault_only=true for offline mode. The browser defaults to true, the API default remains false for older clients. |
 | POST /media/cancel/{job_id}, /setlist/cancel/{job_id} | Request a stop. A 202 acknowledges the request. Check the final snapshot for the outcome. A finished job returns 409. A batch stops after the current item. |
 | GET /media/progress/{job_id}, /setlist/progress/{job_id} | SSE snapshots. Close on saved file, Error, Cancelled or batch done. A resumed stream replays the terminal snapshot even when its ID matches the cursor. |
+| GET /slides/exports | Filter by `q` and ISO `day`. Page by zero-based `offset` in batches of 40. Returns newest changes first. |
+| GET /slides/exports/{key}/download | Validate the selected local file and stream a PPTX attachment with a UTF-8 name |
+| POST /slides/exports/{key}/copy | Save a named copy beside the source using `name` and the conflict options below |
+| POST /slides/exports/{key}/open | Local Windows requests only. Set `target=powerpoint` or `target=folder`. The client supplies no command or path. |
 | GET or POST /slides/config, /slides/corrections | Read or replace slide settings or correction text |
 | GET /slides/templates, POST /slides/templates/upload | List or validate and save a custom PPTX under data/templates |
 | POST /slides/designer/layout | Build the selected template’s preview geometry for up to 250 slide items |
@@ -69,7 +73,15 @@ Expect 400 for workflow errors, 401 for unpaired LAN clients, 403 for origin or 
 - Images are decoded with Pillow, normalised and re-encoded as a 1600 × 900 JPEG background or a 512 × 512 transparent-padded PNG logo. Uploads are limited to 8 MiB, 16 megapixels and one frame. Identical normalised content shares a SHA-256 key. Local image retrieval checks the key and content. Names and asset keys never select arbitrary file paths.
 - Designer uploads and saved presets persist under `data/slide_designs`. Images are saved on upload, even when the operator later cancels the design. Preserve this entire folder on backup and upgrade. Presets are shared, limited to 100 names, protected by a process lock and written atomically. Name conflicts return 409. Undo and redo keep up to 60 edits in the open designer.
 - Scripture requests carry `raw_text`, the checklist `revision`, ordered zero-based `indices` and optional `template_path`. Mode `preview` returns one slide per verse. Modes `combined` and `individual` take a valid service date, optional service name and one design per verse. The server checks the checklist revision again and resolves KJV from local data. Repeated occurrences may be selected separately. Duplicate indices are rejected. No readiness marks are changed.
-- Both export paths stage the whole batch before publication and use collision-safe filenames under the configured data export directory. On a detected delivery error, the server attempts to remove newly published members of the failed batch. Publication is atomic per file. A power failure can interrupt a batch.
+## Presentation storage and recovery
+
+Service and KJV builds and Save As use one publisher. Requests default to `on_conflict=version` for older clients. The interface sends `ask`. On collision the response has no files and returns the conflicting names and a confirmation value. Cancellation ends here. A second request with `version` selects a free suffix for the whole set. Local `replace` requires the confirmation from the same destination set. The server checks existing content and file identity, rejects stale choices with 409 and checks for Office lock files. A paired LAN client can create and download copies but receives no replacement confirmation or desktop actions. Desktop PowerPoint is resolved through Windows App Paths and started with separate arguments. Explorer opens only the validated containing directory.
+
+The server enumerates the configured output folder and immediate ISO date directories. It excludes Office lock files, redirected entries and hard links. An opaque key reflects the full location and file metadata. Lookups resolve against the current files and check PowerPoint package entries. Downloads use an already opened file handle. A moved or edited file may require a refresh. The catalog adds service, theme and slide counts to the physical list. Count information is suppressed when size or modification time changes. Keep only trusted presentations in this folder. Package checks do not establish document safety.
+
+The publisher serializes operations in one server process. It stages all decks, makes recovery copies of originals and writes a pending record under `data/export_history` in a directory keyed by the configured relative folder. A new file cannot overwrite a competing file. Replacement uses a same-volume atomic rename per file. The catalog’s batch ID marks the whole set committed. A restart or the next operation checks the pending record. Uncommitted publication is rolled back against file identities and content digests. A committed set is retained and temporary copies are removed. Uncertain recovery blocks export access and preserves the evidence. Lyrics and media remain independent.
+
+Run one server per installation. Avoid concurrent external edits during publication. Another program may see individual files before the batch completes. The tests simulate process termination. Storage failure, antivirus locks and sudden hardware power loss still require a verified backup. Always preserve the exports and their matching history directory together.
 
 ## Scripture preparation
 
@@ -120,10 +132,10 @@ Run from the repository root. Install Playwright with Chromium in a separate dev
 
 ```bat
 .venv\Scripts\python.exe -m pytest -q -W error
-bin\deno.exe check static\app.js static\scripture.js static\designer.js
-bin\deno.exe lint static\app.js static\scripture.js static\designer.js
+bin\deno.exe check static\app.js static\scripture.js static\designer.js static\exports.js
+bin\deno.exe lint static\app.js static\scripture.js static\designer.js static\exports.js
 set "BOOTH_PYTHON=%CD%\.venv\Scripts\python.exe"
 py scripts\check_booth.py
 ```
 
-The browser run uses a disposable data directory, disables HTTP caching and blocks requests outside its temporary loopback server. It exercises dark and light themes, all four tabs, help, all three settings categories, enlarged lyrics, clipboard fallback, vault lookup, setlist retries, scripture preparation, live passage navigation, slide recovery, design presets, undo and redo, full-screen navigation and offline deck generation. Media selection and trim checks use a local fixture. A separate simultaneous-save check expects one HTTP 409 and allows only its corresponding console diagnostic. Check the [deployment guide](DEPLOYMENT_GUIDE.md) for the Windows hardware rehearsal. A green test run alone cannot confirm driver, network, antivirus or live EasyWorship behavior.
+The browser run uses a disposable data directory, disables HTTP caching and blocks requests outside its temporary loopback server. It exercises dark and light themes, all four tabs, help, all three settings categories, enlarged lyrics, clipboard fallback, vault lookup, setlist retries, scripture preparation, live passage navigation, slide recovery, design presets, undo and redo, full-screen navigation offline deck generation, conflict cancellation, versioning, replacement, copying, downloads and history filtering. Media selection and trim checks use a local fixture. A separate simultaneous-save check expects one HTTP 409 and allows only its corresponding console diagnostic. Check the [deployment guide](DEPLOYMENT_GUIDE.md) for the Windows hardware rehearsal. A green test run alone cannot confirm driver, network, antivirus or live EasyWorship behavior.

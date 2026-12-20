@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="/static/styles.css" />
     <link rel="stylesheet" href="/static/scripture.css" />
     <link rel="stylesheet" href="/static/designer.css" />
+    <link rel="stylesheet" href="/static/exports.css" />
   </head>
   <body>
     <a class="skip" href="#workspace">Skip to workspace</a>
@@ -846,7 +847,10 @@
               <h2>IPHC Slides</h2>
               <p class="panel-desc">Prepare scriptures for EasyWorship and create editable PowerPoint slides.</p>
             </div>
-            <span class="context-label">Offline KJV</span>
+            <button class="btn btn-secondary" type="button" id="history-open">
+              <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="1.8" fill="none" aria-hidden="true"><path d="M3 4v6h6M3.4 10A9 9 0 1 1 4 16M12 7v5l4 2"/></svg>
+              Service history
+            </button>
           </div>
 
           <!-- Step 1: Bulletin Input & Template Selector -->
@@ -1543,6 +1547,9 @@
           Select a warning to find the field to review. Verify the date and references, then check edits.
           Use Slide designer after checking edits. Choose All slides or This slide, adjust the design, then apply it before building. For separate KJV presentations, open Prepare and choose KJV PowerPoint. Select passages and check the service date.
           Open the saved presentation before adding it to the schedule.
+          <h3>Find a saved presentation</h3>
+          Use Service history to search the export folder by date, theme or filename. Save As makes a named copy there.
+          Download saves a copy on this device. Only the booth PC can replace existing files. Choose New version to keep both.
         </section>
       </div>
     </dialog>
@@ -1692,6 +1699,57 @@
         <button class="btn btn-primary" type="submit">Save preset</button></div>
       </form>
     </dialog>
+    <dialog id="history-dialog" aria-labelledby="history-title">
+      <div class="history-top">
+        <div class="pane-header">
+          <h2 id="history-title">Service history</h2>
+          <form method="dialog"><button class="btn btn-secondary btn-sm">Close</button></form>
+        </div>
+        <div class="history-filters">
+          <label class="field">Theme, service or filename
+            <input type="search" class="input" maxlength="250" id="history-query" placeholder="Search presentations" autofocus />
+          </label>
+          <label class="field">Service date<input type="date" class="input" id="history-day" /></label>
+          <button type="button" class="btn btn-ghost" id="history-clear">Clear</button>
+        </div>
+        <div class="pane-header">
+          <span role="status" id="history-count"></span>
+          <button type="button" class="btn btn-ghost btn-sm" id="history-refresh">Refresh</button>
+        </div>
+      </div>
+      <div id="history-scroll">
+        <div id="history-list"></div>
+        <button class="btn btn-secondary" id="history-more" type="button" hidden>Show more</button>
+      </div>
+    </dialog>
+    <dialog id="export-conflict" class="export-prompt" aria-labelledby="conflict-heading">
+      <form method="dialog">
+        <h2 id="conflict-heading">Already saved</h2>
+        <p>These presentations already exist. A new version keeps the originals and numbers this build.</p>
+        <ul id="conflict-files"></ul>
+        <p id="conflict-warning"></p>
+        <div class="export-actions">
+          <button value="version" class="btn btn-primary" autofocus>New version</button>
+          <button value="replace" class="btn btn-secondary" id="conflict-replace">Replace</button>
+          <button value="cancel" class="btn btn-ghost">Cancel</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="export-copy" class="export-prompt" aria-labelledby="copy-heading">
+      <form id="copy-form">
+        <h2 id="copy-heading">Save As</h2>
+        <p>Save a copy in the same export folder on the booth PC. To keep a copy on this device, choose Download instead.</p>
+        <label class="field">Presentation name
+          <input type="text" class="input" id="copy-name" autocomplete="off" required maxlength="120" autofocus />
+        </label>
+        <p id="copy-error" role="alert"></p>
+        <div class="export-actions">
+          <button type="submit" class="btn btn-primary">Save copy</button>
+          <button type="button" class="btn btn-ghost" id="copy-cancel">Cancel</button>
+        </div>
+      </form>
+    </dialog>
+    <script src="/static/exports.js"></script>
     <script src="/static/scripture.js"></script>
     <script src="/static/designer.js"></script>
     <script src="/static/app.js"></script>

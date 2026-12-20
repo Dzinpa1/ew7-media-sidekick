@@ -1,5 +1,5 @@
 /* The server supplies template shapes in points. Changes stay local until Apply or Export. */
-globalThis.createSlideDesigner = function createSlideDesigner(toast) {
+globalThis.createSlideDesigner = function createSlideDesigner(toast, presentations) {
   const id = suffix => document.getElementById("ds-" + suffix);
   const studio = id("studio"), picker = id("pick"), stage = id("stage");
   const strip = id("strip"), tools = id("tools"), naming = id("naming");
@@ -387,12 +387,10 @@ globalThis.createSlideDesigner = function createSlideDesigner(toast) {
     setBusy(true);
     status("Saving editable KJV slides…");
     try {
-      const result = await endpoint("scriptures",{...scriptures,designs:styles});
-      const files = result.files;
+      const result = await presentations.save(route + "scriptures",{...scriptures, designs:styles});
+      if (!result) { status("Cancelled. Your design is still here."); setBusy(false); return; }
       const box = document.getElementById("kjv-results");
-      box.replaceChildren(node("strong", "Saved KJV presentations · " + files.length));
-      for (const file of files) box.append(node("div",file.slide_count+(file.slide_count===1 ? " slide · " : " slides · ")+file.path));
-      for (const warning of result.warnings) box.append(node("div",warning));
+      presentations.render(box, result, "KJV");
       box.hidden = false;
       close();
       picker.close();
@@ -518,13 +516,13 @@ globalThis.createSlideDesigner = function createSlideDesigner(toast) {
         !globalThis.confirm("This selection includes a whole chapter. Include every verse?")) return;
     const spec = {raw_text:source.raw, revision:source.sheet.revision, indices:choices.filter(i=>selection.has(i)),
       service_date:id("date").value, service_name:id("service").value, mode:id("mode").value,
-      template_path:source.template};
+      template_path:source.template, theme:source.theme};
     open([],source.template,null,spec);
   };
   return {
     slides:open,
-    scriptures(data,template,date,service) {
-      source = {...data,template};
+    scriptures(data,template,date,service,theme) {
+      source = {...data,template,theme};
       choices = [...data.rows];
       selection = new Set(source.sheet.entries[data.active].valid ? [data.active] : []);
       id("date").value = date;

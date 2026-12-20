@@ -35,6 +35,7 @@ def _create_fake_project(root: Path, *, omit_binary: str | None = None, omit_pkg
     (root / "app" / "desktop.py").write_text("desktop = 'v2'\n", encoding="utf-8")
     (root / "app" / "__pycache__" / "main.cpython-312.pyc").write_bytes(b"pyc")
     (root / "app" / "services").mkdir()
+    (root / "app" / "services" / "exports.py").write_text("version = 1", encoding="utf-8")
     (root / "app" / "services" / "designer.py").write_text("version = 1", encoding="utf-8")
     (root / "app" / "services" / "scripture.py").write_text("version = 1", encoding="utf-8")
     (root / "static").mkdir(parents=True)
@@ -45,7 +46,7 @@ def _create_fake_project(root: Path, *, omit_binary: str | None = None, omit_pkg
 
     (root / "static" / "fonts").mkdir()
     for filename in (
-        "designer.css", "designer.js", "scripture.css", "scripture.js", "horizon.svg", "favicon.svg", "fonts/Inter-LICENSE.txt",
+        "exports.js", "exports.css", "designer.css", "designer.js", "scripture.css", "scripture.js", "horizon.svg", "favicon.svg", "fonts/Inter-LICENSE.txt",
         "fonts/inter-latin-wght-normal.woff2", "fonts/inter-latin-ext-wght-normal.woff2",
     ):
         (root / "static" / filename).write_bytes(b"mock asset")
@@ -233,7 +234,11 @@ def test_upgrade_installation_overwrites_code_and_preserves_church_data(tmp_path
     (data_dir / "templates").mkdir(parents=True)
     (data_dir / "slide_designs").mkdir()
     (data_dir / "scripture_prep").mkdir()
+    (data_dir / "export_history" / "original").mkdir(parents=True)
     protected_files = {
+        data_dir / "export_history" / "original" / "catalog.json": b'{"records":{}}',
+        data_dir / "export_history" / "original" / "pending.json": b'ORIGINAL-JOURNAL',
+        data_dir / "export_history" / "original" / "file.bak": b'ORIGINAL-BACKUP',
         data_dir / "slide_designs" / "presets.json": b'[]',
         data_dir / "slide_designs" / "logo.png": b'ORIGINAL',
         data_dir / "scripture_prep" / "checklist.json": b'{"ready":["John 3:16"]}',

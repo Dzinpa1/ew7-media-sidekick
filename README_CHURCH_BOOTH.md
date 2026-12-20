@@ -18,6 +18,10 @@ For rehearsal, open **Prepare → Unique only**. Turn **Live** off. Drag the hig
 
 For a KJV backup presentation, choose **Prepare → KJV PowerPoint**, select the passages, check the date and choose **Design slides → Save PowerPoint**. Use EasyWorship for NIV or other installed translations.
 
+## Find last Sunday’s slides
+
+Open **IPHC Slides → Service history**. Search by date or theme, then check the service and version. Choose **Open PowerPoint** to review the file or **Open folder** to find it for EasyWorship. Choose **New version** if you need to build again. **Replace** removes the listed originals, including edits made in PowerPoint.
+
 ## Before going live
 
 - **Media** shows where finished files go. If **Check folders** appears, select it and verify both paths. A local fallback file will not appear automatically in EasyWorship.

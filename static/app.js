@@ -231,7 +231,8 @@
 
   const scripturePrep = globalThis.createScripturePrep(copyTextToClipboard);
 
-  const designer = globalThis.createSlideDesigner(showToast);
+  const presentations = globalThis.createExports();
+  const designer = globalThis.createSlideDesigner(showToast, presentations);
   const openDesign = document.getElementById("design-slides");
   const templatePath = () => elements.slidesTemplateSelect.value || null;
   openDesign.onclick = () => {
@@ -258,7 +259,7 @@
     }
     const same = source.raw === previewSource;
     designer.scriptures(source, templatePath(), same && (confirmRow.hidden || confirmDate.checked) ? serviceISO : "",
-      same ? serviceName.value.trim() : "");
+      same ? serviceName.value.trim() : "", same ? autoName.slice(0,250) : "");
   };
   let currentWarnings = [];
 
@@ -2723,6 +2724,7 @@
     const deckName = elements.slidesDeckName.value.trim() || "IPHC";
     const payload = {
       deck_name: deckName,
+      theme: autoName.slice(0,250),
       service_date: serviceISO,
       service_name: serviceName.value.trim(),
       template_path: elements.slidesTemplateSelect.value || null,
@@ -2744,39 +2746,19 @@
     document.getElementById("service-plan").inert = true;
     elements.slideCfgSplitDecks.disabled = true;
     try {
-      const resp = await fetch("/api/slides/generate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const body = await resp.json();
-      if (!resp.ok) {
-        setSlidesBanner(elements.slidesFeedback, errorText(body, "Could not build the presentation."), "error");
-        elements.slidesFeedback.scrollIntoView({block:"nearest"});
-        return;
-      }
-
+      const body = await presentations.save("/api/slides/generate", payload);
+      if (!body) return;
       if (version !== slideVersion) {
-        showToast("Previous preview exported. Check the output folder.");
+        showToast("Presentation saved. Find it in Service history.");
         return;
       }
-      elements.slidesOutputBox.innerHTML = "";
-      const title = document.createElement("strong");
-      title.textContent = `Generated ${body.files.length} PowerPoint deck${
-        body.files.length === 1 ? "" : "s"
-      }`;
-      elements.slidesOutputBox.appendChild(title);
-
-      body.files.forEach((f) => {
-        const line = document.createElement("div");
-        line.textContent = `${f.slide_count} slides · ${f.path}`;
-        elements.slidesOutputBox.appendChild(line);
-      });
+      presentations.render(elements.slidesOutputBox, body);
       elements.slidesOutputBox.classList.remove("hidden");
       elements.slidesOutputBox.scrollIntoView({block:"center"});
       showToast(body.files.length === 1 ? "Presentation saved." : body.files.length + " presentations saved.", "ok");
-    } catch (_err) {
-      setSlidesBanner(elements.slidesFeedback, "Could not reach Sidekick. Check the connection and retry.", "error");
+    } catch (error) {
+      setSlidesBanner(elements.slidesFeedback, error.message, "error");
+      elements.slidesFeedback.scrollIntoView({block:"nearest"});
     } finally {
       document.getElementById("service-plan").inert = false;
       elements.slideCfgSplitDecks.disabled = false;

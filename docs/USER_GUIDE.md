@@ -63,7 +63,22 @@ For a song needing review, choose a saved version or add it in Lyrics Rescue. Us
 6. Review the slide cards. Select a warning to find the field. Change a scripture reference and choose **Check edits** to refill it from the offline KJV. A long passage may follow the prayer on its own slide. A chapter alone, such as Isaiah 61, needs verse numbers for text. Confirm those with the service leader or leave the chapter as a reference only. Check every quoted passage and any old announcements.
 7. Choose **Build PowerPoint**. Open every saved file in PowerPoint to inspect line breaks, sizes and contrast. With separate presentations enabled, optional sections go into a **Bulletin** presentation. The title and prayer points share a deck, and confessions have their own. Only selected groups produce files. Turn off separate presentations for one combined deck.
 
-The default folder for 13 December 2026 is `data\exports\2026-12-13\`. A typical filename is `2026-12-13_Morning_Fresh Oil 2026_Prayer_Points.pptx`. Repeat builds receive a number such as `(2)`. Check the filename before adding the presentation to the schedule.
+The default folder for 13 December 2026 is `data\exports\2026-12-13\`. A typical filename is `2026-12-13_Morning_Fresh Oil 2026_Prayer_Points.pptx`. Check the filename before adding the presentation to the schedule.
+
+### Service history
+
+Open **IPHC Slides → Service history** at any time. The bulletin can be closed. Search by theme, service name or filename. Use the date picker for a specific service day. For example, select 6 December 2026 and search for **saved** to find the service and KJV presentations for **Are We Saved?**. Clear the filters to see everything again. Check the full filename and version before projection.
+
+| Action | What it does |
+| --- | --- |
+| Open PowerPoint | Opens the selected file in desktop PowerPoint on the Windows booth PC. Review slide breaks and fonts there. |
+| Open folder | Opens the containing folder on the Windows booth PC. Drag the correct presentation into a rehearsal schedule. |
+| Save As | Creates a named copy beside the original on the booth PC. Enter a filename without a drive or folder. Sidekick supplies the extension. |
+| Download | Saves a copy through this device’s browser. Your browser controls where it goes. Keep downloaded church files on authorised devices only. |
+
+When a name is taken, check the list of affected files. **New version** keeps the originals and assigns one available number such as `(2)` to the whole new set. **Cancel** or Escape leaves all files alone. **Replace** on the booth PC overwrites the listed files, including manual PowerPoint edits. It has no undo. Close any open presentations first. If someone changed a file while you were deciding, refresh history before retrying.
+
+History shows PowerPoint files in the current export folder and its dated subfolders, newest changes first. Older files may have only a filename. If a file moved or the connection dropped, choose **Refresh** and check what was actually saved. If the export folder changed, check **Settings → Folders** on the booth PC. Changing folders does not move earlier files. History cannot recover a deleted file or recreate the original bulletin.
 
 ### Example pasted bulletin
 

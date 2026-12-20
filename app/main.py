@@ -55,6 +55,11 @@ def create_app(
             application.state.config_manager.resolve_media_dirs()
             application.state.vault.init_db()
             application.state.slide_service.ensure_data_files()
+            try:
+                slide_service.exports.recover()
+            except (OSError, SlideGeneratorError):
+                # An unavailable presentation folder must not block lyrics or media.
+                logger.exception("Check the presentation folder before exporting")
             yield
         finally:
             application.state.lan_password = None

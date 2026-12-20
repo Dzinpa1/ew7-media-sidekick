@@ -1,6 +1,21 @@
 # EasyWorship 7 Media Sidekick — Build Progress & Quality-Gate Log
 
-**Current phase** · Stage 6B, EasyWorship handoff feasibility · 20 December 2026
+**Current phase** · Stage 7, presentation exports and service history · 20 December 2026
+
+## Stage 7 verification
+
+Branch `stage-7-export-management` builds on published Stage 6B commit `0e9e181`. The main branch remains at `3977c29`. The [operator guide](USER_GUIDE.md#service-history) explains the choices and the [technical reference](TECHNICAL_REFERENCE.md#presentation-storage-and-recovery) documents the storage and recovery protocol.
+
+| Check | Result |
+| --- | --- |
+| Automated checks with warnings treated as errors | 263 passed including 14 new export checks. Four Windows-only desktop checks skipped. |
+| Offline interface | Deno type checks and lint plus Node syntax checks passed for all four local scripts. Chromium exercised 64 views and nine cache-disabled reloads. Zero unexpected console errors, uncaught page errors or external requests. The intentional vault conflict produced the expected 409. |
+| History and downloads | Exercised date and theme search, numbered sets, replacement, cancellation including KJV design, Save As, Twi filenames and download verification. In both themes the history list fitted widths of 320, 768 and 1366 pixels. Automated accessibility scans reported no violations in the history, copy and conflict dialogs tested. |
+| December bulletins | The full regression reopened 21 files and 180 editable slides. A separate browser run retrieved six prayer, confession and combined KJV presentations by date and theme. All six downloads matched the booth files byte for byte and reopened with 63 slides in total. |
+| Recovery and isolation | Forced process exits during new publication and replacement restored the previous set. An exit after catalog commit retained the completed set. Also checked lock failures, invalid names, concurrent requests, stale approvals, redirected storage, paired access and cleanup. |
+| Deployment | Upgrade fixtures preserved the catalog, pending record, backups and existing presentations. Windows app discovery and launch arguments used test doubles. Actual PowerPoint, Explorer, EasyWorship, Windows file locks, physical USB upgrade and booth output await hardware checks. No production bundle was built without the Windows media binaries. |
+
+**Next release gate.** Rehearse the Windows portable release from a clean build, including the Stage 6B checks. Verify the previous installation and church backup before deployment.
 
 ## Stage 6B verification
 
@@ -40,7 +55,7 @@ The designer uses original template shapes. Local changes support whole selectio
 - **Stage 5B** adds a full-bulletin checklist, KJV review, corrections, shared progress and manual reference transfer to EasyWorship. PowerPoint starts with prayer points and confessions only. Acceptance includes both December PDFs, eight sermon passages covering 28 verses on 6 December and shared progress for the repeated Psalm on 13 December. Rehearse on the physical church PC before deployment.
 - **Stage 6** delivered the visual PowerPoint designer and optional scripture exports. Use reviewed references to produce individual passage presentations or a combined presentation in the chosen order. Keep text editable, identify the translation, check overflow and retain the existing default selection. EasyWorship remains the primary scripture projection tool.
 - **Stage 6B** completed the documented feasibility review and Sidekick handoff tests. Native automation is on hold. Windows rehearsal remains pending.
-- **Stage 7** covers export management, version choices and searchable service history. Preserve every existing file on cancellation.
+- **Stage 7** added presentation retrieval, date and theme search, Save As, downloads, local Windows actions and recoverable batch versioning. Cancellation leaves the original files unchanged.
 - **Later release work** covers Windows USB verification and the church hardware rehearsal. Earlier acceptance records below describe their respective builds.
 
 ## 1. Decision Log (Locked)

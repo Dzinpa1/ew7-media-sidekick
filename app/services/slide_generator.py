@@ -35,7 +35,7 @@ from app.models import (
     ServiceDate,
     CorrectionRule,
     CorrectionsResponse,
-    GeneratedDeckFile,
+    ExportOptions,
     SlideConfig,
     SlideGenerateRequest,
     SlideGenerateResponse,
@@ -45,7 +45,8 @@ from app.models import (
     SlideTemplateInfo,
     SlideTemplatesResponse,
 )
-from app.services.media_engine import atomic_deliver, sanitize_filename
+from app.services.media_engine import atomic_deliver as deliver_template, sanitize_filename
+from app.services.exports import ExportStore, SlideGeneratorError, atomic_deliver
 
 logger = logging.getLogger(__name__)
 
@@ -146,15 +147,6 @@ _ABBR = (
     r"Gen|Ex|Lev|Num|Ps|Jer|Heb|Rev|Cor|Phil|Thess|Tim|Pet)\."
 )
 _LABEL_RE = re.compile(r"^[A-Za-z][A-Za-z .]{1,24}:")
-
-
-class SlideGeneratorError(Exception):
-    """Structured error raised by SlideGeneratorService."""
-
-    def __init__(self, message: str, status_code: int = 400) -> None:
-        super().__init__(message)
-        self.message = message
-        self.status_code = status_code
 
 
 # --------------------------------------------------------------------------
@@ -914,6 +906,7 @@ class SlideGeneratorService:
     def __init__(self, config_manager: ConfigManager) -> None:
         self._cache_lock = threading.RLock()
         self.config_manager = config_manager
+        self.exports = ExportStore(config_manager)
         self.slide_config_path = config_manager.data_dir / "slide_config.json"
         self.corrections_path = config_manager.data_dir / "corrections.txt"
         self.templates_dir = config_manager.data_dir / "templates"
@@ -1215,7 +1208,7 @@ class SlideGeneratorService:
                 )
 
             self.templates_dir.mkdir(parents=True, exist_ok=True)
-            dest = atomic_deliver(staged, self.templates_dir, safe_stem, ".pptx")
+            dest = deliver_template(staged, self.templates_dir, safe_stem, ".pptx")
             return SlideTemplateInfo(
                 name=dest.name,
                 path=str(dest),
@@ -1588,42 +1581,20 @@ class SlideGeneratorService:
         else:
             decks_to_build.append(("combined", f"{safe_deck_base}_Slides", preview.slides))
 
-        return self.publish(decks_to_build, template_path, export_dir, config, preview.warnings)
+        return self.publish(decks_to_build, template_path, export_dir, config, preview.warnings,
+                            request, request.service_name, request.theme or request.deck_name[:250])
 
     def publish(
         self, decks_to_build: list[tuple[str, str, list[SlideItem]]], template_path: Path,
         export_dir: Path, config: SlideConfig, warnings: list[str],
+        options: ExportOptions, service: str, theme: str,
     ) -> SlideGenerateResponse:
-        """Stage all requested files before publishing any of them."""
-        job_dir = self.config_manager.temp_dir / f"slides-{uuid.uuid4().hex[:10]}"
-        generated: list[GeneratedDeckFile] = []
+        """Build every file before changing any existing presentation."""
+        def build(i: int, staged: Path) -> None:
+            build_from_template(decks_to_build[i][2], template_path, staged, config, self.config_manager.data_dir)
 
-        require_local_storage(self.config_manager.temp_dir, self.templates_dir.parent, self.templates_dir)
-        job_dir.mkdir(parents=True, exist_ok=False)
-        try:
-            for deck_type, base_name, deck_slides in decks_to_build:
-                staged_path = job_dir / f"{base_name}.pptx"
-                build_from_template(deck_slides, template_path, staged_path, config, self.config_manager.data_dir)
-            for deck_type, base_name, deck_slides in decks_to_build:
-                staged_path = job_dir / f"{base_name}.pptx"
-                delivered = atomic_deliver(staged_path, export_dir, base_name, ".pptx")
-                generated.append(
-                    GeneratedDeckFile(
-                        deck_type=deck_type,  # type: ignore[arg-type]
-                        filename=delivered.name,
-                        path=str(delivered),
-                        slide_count=len(deck_slides),
-                    )
-                )
-        except OSError as exc:
-            for file in generated:
-                Path(file.path).unlink(missing_ok=True)
-            raise SlideGeneratorError(
-                "Could not save .pptx — close the file in PowerPoint or EasyWorship and try again.",
-                status_code=423,
-            ) from exc
-        finally:
-            if job_dir.exists():
-                self.config_manager.clear_staging(job_dir)
-
-        return SlideGenerateResponse(files=generated, warnings=warnings)
+        require_local_storage(self.templates_dir.parent, self.templates_dir)
+        items = [(kind, stem, len(slides)) for kind, stem, slides in decks_to_build]
+        result = self.exports.save(export_dir, items, options, service, theme, build, atomic_deliver)
+        result.warnings = warnings
+        return result

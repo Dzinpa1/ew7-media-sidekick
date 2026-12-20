@@ -19,6 +19,8 @@ In **IPHC Slides**, upload a selectable-text PDF or paste the bulletin. Check th
 
 **Designing slides?** After checking the slides, open [Slide designer](docs/USER_GUIDE.md#slide-designer) to preview the original IPHC layout, style the whole selection or adjust one slide and save a reusable preset. Under **Prepare → KJV PowerPoint** you can also save selected passages in a combined presentation or as separate files. These optional exports leave the EasyWorship checklist unchanged.
 
+**Need a previous presentation?** Open **IPHC Slides → [Service history](docs/USER_GUIDE.md#service-history)** and search by date, theme, service or filename. Open a file or its folder on the Windows booth PC, save a named copy or download to this device. Choose **New version** on repeat builds to keep the previous files.
+
 ## Before a service
 
 - Open **Settings → Folders** on the booth PC. **Check folders** means some media may save outside EasyWorship. Confirm both paths under **Video & Audio → Media destinations**.
@@ -49,6 +51,6 @@ start_sidekick.bat
 
 Need console output for debugging? Run `start_sidekick_console.bat`. To stop a running tray instance cleanly from the command line, run `stop_sidekick.bat`.
 
-Supply trusted Windows builds of `yt-dlp.exe`, `deno.exe`, `ffmpeg.exe` and `ffprobe.exe` under `bin` for media and packaging. The vault and slides work without them. Check JavaScript with `bin\deno.exe check static\app.js static\scripture.js static\designer.js`. No Node build or external UI assets are required. Run one server per installation.
+Supply trusted Windows builds of `yt-dlp.exe`, `deno.exe`, `ffmpeg.exe` and `ffprobe.exe` under `bin` for media and packaging. The vault and slides work without them. Check JavaScript with `bin\deno.exe check static\app.js static\scripture.js static\designer.js static\exports.js`. No Node build or external UI assets are required. Run one server per installation.
 
 The historical blueprint and verification ledger in the source tree record earlier milestones. The linked guides describe the current behavior.

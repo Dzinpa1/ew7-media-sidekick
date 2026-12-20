@@ -72,6 +72,54 @@ def check_song_versions(page, base):
     assert page.request.get(vault + "?q=Peace").json()[0]["raw_lyrics"] == "Edited version"
 
 
+def check_presentations(page, data):
+    folder = data / "exports" / "2026-12-13"
+    build = "#btn-slides-generate"
+    before = {p: p.read_bytes() for p in folder.glob("*.pptx")}
+    page.click(build)
+    expect(page.locator("#export-conflict")).to_be_visible()
+    expect(page.locator("#conflict-files li")).to_have_count(2)
+    page.keyboard.press("Escape")
+    expect(page.locator(build)).to_be_enabled()
+    assert before == {p: p.read_bytes() for p in folder.glob("*.pptx")}
+    page.click(build)
+    page.click('#export-conflict [value="version"]')
+    expect(page.locator("#slides-output-box")).to_contain_text("(2).pptx")
+    assert len(list(folder.glob("*.pptx"))) == 4
+    page.click(build)
+    page.click("#conflict-replace")
+    expect(page.locator("#slides-output-box")).to_be_visible()
+    assert len(list(folder.glob("*.pptx"))) == 4
+    page.click("#history-open")
+    rows = page.locator("#history-list .export-row")
+    expect(rows).to_have_count(6)
+    page.fill("#history-day", "2026-12-13")
+    expect(rows).to_have_count(4)
+    page.fill("#history-query", "confessions (2)")
+    expect(rows).to_have_count(1)
+    with page.expect_download() as downloaded:
+        rows.get_by_role("button", name=re.compile("^Download")).click()
+    file = downloaded.value
+    assert file.path().read_bytes() == (folder / file.suggested_filename).read_bytes()
+    rows.get_by_role("button", name=re.compile("^Save As")).click()
+    page.fill("#copy-name", "Mɛkra ɔ ŋ")
+    page.click("#copy-form [type=submit]")
+    expect(rows).to_have_count(7)
+    page.fill("#history-query", "Mɛkra ɔ ŋ")
+    expect(rows).to_have_count(1)
+    expect(rows).to_contain_text("Mɛkra ɔ ŋ.pptx")
+    page.click("#history-clear")
+    expect(rows).to_have_count(7)
+    for width in (320, 768, 1366):
+        page.set_viewport_size({"width":width,"height":768})
+        for theme in ("dark", "light"):
+            page.evaluate("(theme) => document.documentElement.dataset.theme = theme", theme)
+            for selector in ("#history-dialog", "#history-scroll"):
+                assert page.locator(selector).evaluate("el => el.scrollWidth <= el.clientWidth"), (width, selector)
+    page.keyboard.press("Escape")
+    expect(page.locator("#history-open")).to_be_focused()
+
+
 def check_rehearsal(browser, errors, external):
     sheet = (ROOT / "docs" / "EW7_REHEARSAL.html").as_uri()
     page = browser.new_page(offline=True, viewport={"width": 320, "height": 700})
@@ -300,6 +348,16 @@ def check(base, data):
         page.click("#ds-finish")
         expect(page.locator("#kjv-results")).to_contain_text("KJV_02")
         assert len(list((data / "exports" / "2026-12-20").glob("*.pptx"))) == 2
+        # A cancelled KJV collision must leave the designer and selection intact.
+        page.click("#design-scripture")
+        page.click("#ds-all")
+        page.select_option("#ds-mode", "individual")
+        page.click("#ds-start")
+        page.click("#ds-finish")
+        page.click('#export-conflict [value="cancel"]')
+        expect(page.locator("#ds-finish")).to_be_enabled()
+        page.click("#ds-close")
+        page.click("#ds-cancel")
         expect(title).not_to_be_checked()
         expect(page.locator("#prep-total")).to_contain_text("1 prepared")
         page.click("#prep-toggle")
@@ -351,6 +409,7 @@ def check(base, data):
         page.click("#btn-slides-generate")
         page.wait_for_selector("#slides-output-box:not(.hidden)")
         assert len(list((data / "exports" / "2026-12-13").glob("*.pptx"))) == 2
+        check_presentations(page, data)
         # Selection changes must retain edits, including edits to temporarily hidden slides.
         expect(page.locator("#prep-total")).to_contain_text("1 prepared")
         title.check()

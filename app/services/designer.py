@@ -21,7 +21,7 @@ from pptx.util import Pt
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
 from app.config import require_local_storage
-from app.models import SlideDesign, SlideItem
+from app.models import ExportOptions, SlideDesign, SlideItem
 from app.services.bulletin import calendar_date
 from app.services.media_engine import sanitize_filename
 from app.services.scripture import Prepare, lookup, prepare
@@ -44,7 +44,7 @@ class Layout(BaseModel):
     template_path: str | None = None
 
 
-class ScriptureDeck(BaseModel, extra="forbid"):
+class ScriptureDeck(ExportOptions, extra="forbid"):
     raw_text: str = Field(min_length=1, max_length=100000)
     revision: str = Field(pattern=r"^[a-f0-9]{64}$")
     indices: list[int] = Field(min_length=1, max_length=40)
@@ -337,4 +337,5 @@ def scripture_deck(svc: SlideGeneratorService, req: ScriptureDeck):
                  for i, (ref, group) in enumerate(groups, 1)]
     template = _template(svc, req.template_path)
     config = svc.load_slide_config()
-    return svc.publish(decks, template, target, config, design_warnings(slides, template, config))
+    return svc.publish(decks, template, target, config, design_warnings(slides, template, config),
+                       req, req.service_name, req.theme or "KJV Scriptures")
