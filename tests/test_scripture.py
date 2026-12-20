@@ -50,6 +50,18 @@ def client(tmp_path):
     assert not list((tmp_path / "temp").iterdir())
 
 
+def test_offline_rehearsal_matches_operator_instructions(bible):
+    path = Path(__file__).resolve().parents[1] / "docs" / "EW7_REHEARSAL.html"
+    text = path.read_text(encoding="utf-8").split('<pre id="sample">', 1)[1].split("</pre>", 1)[0]
+    entries = extract(text, bible)
+    sermon = [item for item in entries if item.source == "Sermon"]
+    assert len(sermon) == 8 and sum(item.count for item in sermon) == 28
+    assert sermon[2].reference == "Romans 6:6-14" and sermon[2].count == 9
+    assert [item.reference for item in entries[8:]] == [
+        "Psalms 8:4-5", "Psalms 8:4-5", "Isaiah 61", "John 3:35-4:2", "John 3:99"]
+    assert entries[10].note and entries[11].count == 4 and not entries[12].valid
+
+
 def test_all_sections_in_source_order_and_sermon_count(bible):
     entries = extract(BULLETIN, bible)
     assert [s.source for s in entries] == (

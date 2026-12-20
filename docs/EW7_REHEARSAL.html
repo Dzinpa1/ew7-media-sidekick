@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>EasyWorship 7 rehearsal | Media Sidekick</title>
+<style>
+  :root { color-scheme: light dark; font: 1rem/1.55 system-ui, sans-serif }
+  body { max-width: 46rem; margin: 2rem auto; padding: 0 1rem; overflow-wrap: anywhere }
+  h1,h2 { line-height: 1.2 }
+  aside { border-left: .32rem solid #db9214; padding-left: 1rem }
+  code,pre { white-space: pre-wrap; font-size: .95rem }
+  pre { border: 1px solid gray; padding: 1rem }
+  input,select,button { box-sizing: border-box; padding: .5rem; font: inherit; max-width: 100% }
+  input { width: 100% }
+  label { display: block; margin: .5rem 0 }
+  li { margin: 1.5rem 0; break-inside: avoid }
+  ol { padding-left: 1.5rem }
+  output { display: block; font-weight: bold }
+  @media print { main,button { display: none } pre { border: 0; padding: 0 } }
+</style>
+<main>
+  <header>MEDIA SIDEKICK &nbsp; / &nbsp; STAGE 6B</header>
+  <h1>EasyWorship 7 rehearsal</h1>
+  <aside><strong>Start with a safe screen.</strong> Save and close real work. Isolate projection, recording and streaming. Turn Live off. Use a new disposable schedule and a separate test copy of Sidekick with fresh data. Keep Wi-Fi off. Stop if any audience output changes. Never double-click a verse during preparation.</aside>
+  <p>This sheet cannot control either program. Record what you see. Choose Blocked for unavailable equipment or translations. Leave untouched checks as Untested. Record reference numbers and symptoms only. Keep credentials, paths and Bible text out of notes.</p>
+  <label>Test date <input type="date" id="date"></label>
+  <label>Windows version and EasyWorship build <input id="build" placeholder="From Windows Settings and EasyWorship Help"></label>
+  <label>Installed Bible editions and desktop PowerPoint version <input id="versions"></label>
+  <h2>Practice bulletin</h2>
+  <p>Paste this synthetic example into IPHC Slides and choose <strong>Find scriptures</strong>. It includes a deliberate mistake. Keep the same text for the restart check.</p>
+  <pre id="sample">6 December 2026
+ORDER OF SERVICE
+SERMON OF THE WEEK
+Gen. 43:27-28, Jer. 8:20, Rom. 6:6-14, Rom. 10:9, Acts 4:12, Eph. 4:22-32, 2 Cor. 5:17, Col. 3:9-10
+CURRENT EVENTS
+Psalm 8:4-5, Ps. 8:4-5
+Isa. 61
+John 3:35-4:2
+John 3:99</pre>
+  <h2>What to check</h2>
+  <ol>
+    <li><strong>Reference search</strong>
+      <p>Filter by Sermon. Expect eight passages and 28 verses. Copy Acts 4:12. In EasyWorship Scriptures, select the requested Bible and reference mode (list icon). Focus the search field. Paste, then try typing separately. Record which worked. Expect only Acts 4:12 highlighted. Leave the schedule empty.</p></li>
+    <li><strong>Cancel before adding</strong>
+      <p>Open Live assistant. Copy Romans 6:6-14, then press Escape in Sidekick. Switch windows and check focus. Clear the EasyWorship search without dragging anything. Expect an empty schedule, unchanged output and zero prepared. Copying can change the clipboard even if you cancel.</p></li>
+    <li><strong>Translation and range</strong>
+      <p>Try Romans 6:6-14 in two installed editions, including NIV if requested. Check the edition and all nine highlighted verses each time. If a requested version is missing, stop that check and record Blocked. Never substitute a version silently. Check whether typing resolves a failed paste.</p></li>
+    <li><strong>Schedule and recover</strong>
+      <p>With an agreed edition and range verified, drag the selection into the scratch schedule once. Inspect the item for the right version, endpoints and order before marking prepared. Undo the mark. The schedule should still contain one item. Check it before marking again. Save and reopen the scratch schedule and verify the item again.</p></li>
+    <li><strong>Invalid or ambiguous selection</strong>
+      <p>Return to All sources. John 3:99 should block Copy and Mark prepared. Edit and cancel. The bad reference should remain. Confirm the chapter warning for Isaiah 61. Try John 3:35-4:2 in EasyWorship. Expect four verses. If needed, verify John 3:35-36 and John 4:1-2 separately and record the limitation. Leave the schedule unchanged.</p></li>
+    <li><strong>Repeat and resume</strong>
+      <p>With Unique only off, mark one Psalms 8:4-5 entry for this test. Both appearances should share one mark. Restart the test copy and paste the identical sample. Verify both marks, undo one and check both clear. The Romans item should remain prepared.</p></li>
+    <li><strong>KJV presentation backup</strong>
+      <p>Filter by Sermon. In KJV PowerPoint select all eight passages, set 6 December 2026 and build a combined deck. Check 28 editable slides in PowerPoint. Repeat as eight separate decks. Drag the combined file and the nine-slide Romans 6 file from local storage into the scratch schedule. Save, reopen and check playback on isolated test output. Verify first and last verses, KJV labels and line breaks. Thumbnails alone are insufficient.</p></li>
+    <li><strong>Close out</strong>
+      <p>Close the scratch schedule and exit the test copy. Verify audience output stayed isolated and real work was untouched. Keep any failed check open for investigation before using that workflow in a service.</p></li>
+  </ol>
+  <h2>Keep the evidence</h2>
+  <p>This page does not save entries. Print the report or select and copy it before closing. Keep the record in the test installation’s data folder. A successful rehearsal covers this manual setup only.</p>
+  <button type="button" id="print">Print report</button>
+</main>
+<h2>EasyWorship 7 · Manual rehearsal record</h2>
+<output id="counts" aria-live="polite"></output>
+<pre id="report"></pre>
+<script>
+  const checks = Array.from(document.querySelectorAll("li"));
+  const states = ["Untested", "Passed", "Failed", "Blocked"];
+  for (const [i, check] of checks.entries()) {
+    const select = document.createElement("select");
+    for (const state of states) select.add(new Option(state));
+    for (const [label, control] of [["Result", select], ["Observation", document.createElement("input")]]) {
+      const field = document.createElement("label");
+      field.append(label + " " + (i + 1) + " ", control);
+      check.append(field);
+    }
+  }
+  function update() {
+    const results = checks.map(check => check.querySelector("select").value);
+    document.querySelector("#counts").textContent = states.map(state =>
+      results.filter(value => value === state).length + " " + state.toLowerCase()).join(" · ");
+    const lines = ["Media Sidekick · Stage 6B · Operator observations"];
+    for (const field of document.querySelectorAll("main > label")) {
+      lines.push(field.textContent + " · " + (field.querySelector("input").value.trim() || "Unrecorded"));
+    }
+    checks.forEach((check, i) => {
+      const note = check.querySelector("input").value.trim();
+      lines.push((i + 1) + ". " + check.querySelector("strong").textContent + " · " + results[i] + (note ? "\n" + note : ""));
+    });
+    document.querySelector("#report").textContent = lines.join("\n\n");
+  }
+  document.addEventListener("input", update);
+  window.addEventListener("pageshow", update);
+  document.querySelector("#print").onclick = () => window.print();
+  update();
+</script>
+</html>

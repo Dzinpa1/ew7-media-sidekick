@@ -1,6 +1,22 @@
 # EasyWorship 7 Media Sidekick — Build Progress & Quality-Gate Log
 
-**Current phase** · Stage 6, offline slide designer and KJV presentations · 20 December 2026
+**Current phase** · Stage 6B, EasyWorship handoff feasibility · 20 December 2026
+
+## Stage 6B verification
+
+Branch `stage-6b-ew7-feasibility` builds on published Stage 6 commit `5c88c62`. Main remains at `3977c29`.
+
+**Decision recorded.** Keep reference copying, manual Scripture scheduling and optional PowerPoint import. No supported end-to-end interface for safe automatic Scripture insertion was found. See the [integration review](TECHNICAL_REFERENCE.md#easyworship-7-handoff) for sources and conditions for reconsideration.
+
+| Check | Result |
+| --- | --- |
+| Automated checks with warnings treated as errors | 249 passed, four Windows-only tests skipped. The rehearsal example and bundle checksum manifest are covered. |
+| Deno check and lint | Passed for all three local application scripts. |
+| Offline browser | 64 views, nine cache-disabled reloads, zero external requests, uncaught page errors or unexpected console errors. The intentional concurrent save produced the expected 409. Verified escape, fallback selection, invalid-reference blocking and cancellation without marking progress. |
+| Real bulletin handoff | Chromium copied the reference alone for all 20 and 15 rows and again for eight and one sermon entries in Live assistant. Zero prepared after each bulletin. This measures the sending browser only. |
+| Presentation regression | Generated and reopened 21 presentations with 180 editable slides across both PDFs. The 6 December sermon produced eight references and 28 KJV slides. |
+| Rehearsal aid | Standalone file opened offline in Chromium. Checked narrow layouts in both themes, status counts, literal Twi notes and print mode. No fixture content was read from church data. |
+| Pending Windows evidence | Run the [rehearsal sheet](EW7_REHEARSAL.html) on an isolated Windows installation. Record the build, installed Bible selection, typing versus paste, highlighting, cancellation, scheduling, recovery and PowerPoint playback. Physical USB packaging, projection and live hardware checks remain open. This checkout lacks the four Windows media binaries. |
 
 ## Stage 6 verification
 
@@ -23,8 +39,9 @@ The designer uses original template shapes. Local changes support whole selectio
 - **Stages 1–5** retain the Windows tray and redirected Desktop work, offline interface, four workflows, bulletin dates and editable service details. Keep the original IPHC design available.
 - **Stage 5B** adds a full-bulletin checklist, KJV review, corrections, shared progress and manual reference transfer to EasyWorship. PowerPoint starts with prayer points and confessions only. Acceptance includes both December PDFs, eight sermon passages covering 28 verses on 6 December and shared progress for the repeated Psalm on 13 December. Rehearse on the physical church PC before deployment.
 - **Stage 6** delivered the visual PowerPoint designer and optional scripture exports. Use reviewed references to produce individual passage presentations or a combined presentation in the chosen order. Keep text editable, identify the translation, check overflow and retain the existing default selection. EasyWorship remains the primary scripture projection tool.
-- **Stage 6B** evaluates native EasyWorship integration on a Windows test installation using documented, supported interfaces. Test translation choice, highlighting, scheduling, cancellation and failure recovery with a disposable schedule. Record evidence and a go or no-go decision. Preserve manual copying and explicit operator control. Exclude internal database access and unlicensed translation copying.
-- **Later release work** covers export management, service history and retrieval, Windows USB verification and the church hardware rehearsal. Earlier acceptance records below describe their respective builds.
+- **Stage 6B** completed the documented feasibility review and Sidekick handoff tests. Native automation is on hold. Windows rehearsal remains pending.
+- **Stage 7** covers export management, version choices and searchable service history. Preserve every existing file on cancellation.
+- **Later release work** covers Windows USB verification and the church hardware rehearsal. Earlier acceptance records below describe their respective builds.
 
 ## 1. Decision Log (Locked)
 

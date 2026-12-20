@@ -33,6 +33,7 @@ On a wide display, switch workspaces from the left sidebar. Smaller displays use
 
 - [Volunteer workflows and shortcuts](docs/USER_GUIDE.md)
 - [USB build, installation, update, recovery and troubleshooting](docs/DEPLOYMENT_GUIDE.md)
+- [EasyWorship handoff decision](docs/TECHNICAL_REFERENCE.md#easyworship-7-handoff) and [offline Windows rehearsal](docs/EW7_REHEARSAL.html). Open the saved HTML file in a browser.
 - [Architecture, API contracts and QA](docs/TECHNICAL_REFERENCE.md)
 
 ## Develop from source

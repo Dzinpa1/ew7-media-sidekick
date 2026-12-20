@@ -62,6 +62,7 @@ def _create_fake_project(root: Path, *, omit_binary: str | None = None, omit_pkg
     (root / "docs" / "USER_GUIDE.md").write_text("# User Guide\n", encoding="utf-8")
     (root / "docs" / "DEPLOYMENT_GUIDE.md").write_text("# Deploy Guide\n", encoding="utf-8")
 
+    (root / "docs" / "EW7_REHEARSAL.html").write_text("<title>Rehearsal</title>", encoding="utf-8")
     (root / "docs" / "TECHNICAL_REFERENCE.md").write_text("# Reference", encoding="utf-8")
     # Portable /bin executables
     (root / "bin").mkdir(parents=True)
@@ -150,6 +151,7 @@ def test_portable_bundle_includes_required_and_excludes_dev_artifacts(tmp_path: 
     sums = (out / "SHA256SUMS").read_text(encoding="utf-8").splitlines()
     assert any(line.endswith("  app/main.py") for line in sums)
     assert any(line.endswith("  docs/TECHNICAL_REFERENCE.md") for line in sums)
+    assert any(line.endswith("  docs/EW7_REHEARSAL.html") for line in sums)
 
     # Required runtime, ._pth config, binaries, reference assets, and empty data/temp
     assert (out / "runtime" / "python.exe").is_file()

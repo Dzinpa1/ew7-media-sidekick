@@ -43,6 +43,7 @@ REQUIRED_DOC_FILES = (
     "docs/USER_GUIDE.md",
     "docs/DEPLOYMENT_GUIDE.md",
     "docs/TECHNICAL_REFERENCE.md",
+    "docs/EW7_REHEARSAL.html",
 )
 UPGRADE_DIRS = ("app", "static", "bin", "runtime", "reference_v1_1", "docs")
 UPGRADE_FILES = (

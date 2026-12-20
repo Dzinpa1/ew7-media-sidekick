@@ -12,9 +12,9 @@ If the clipboard fails, press **Ctrl + C** on the selected text. If saved lyrics
 
 ## A scripture is called
 
-Open **Slides** and upload the bulletin. Choose **Live assistant** and jump to the passage. **Copy reference** copies only the address, for example `Romans 6:6-14`. In EasyWorship **Scriptures**, select the requested translation and paste in reference mode. Verify the highlighted verses before projecting. Sidekick’s preview is KJV.
+Open **Slides** and upload the bulletin. Choose **Live assistant** and jump to the passage. **Copy reference** copies only the address, for example `Romans 6:6-14`. In EasyWorship **Scriptures**, select the requested translation and paste or type the reference in reference mode. Verify the highlighted verses before projecting. Sidekick’s preview is KJV.
 
-For rehearsal, open **Prepare → Unique only**. Add each checked passage to the EasyWorship schedule, then choose **Mark prepared**. Repeated references share a mark.
+For rehearsal, open **Prepare → Unique only**. Turn **Live** off. Drag the highlighted verses to the schedule and verify the new item before choosing **Mark prepared**. Double-clicking with Live on can project the passage. Repeated references share a mark.
 
 For a KJV backup presentation, choose **Prepare → KJV PowerPoint**, select the passages, check the date and choose **Design slides → Save PowerPoint**. Use EasyWorship for NIV or other installed translations.
 

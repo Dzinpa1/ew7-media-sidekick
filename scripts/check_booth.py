@@ -72,6 +72,31 @@ def check_song_versions(page, base):
     assert page.request.get(vault + "?q=Peace").json()[0]["raw_lyrics"] == "Edited version"
 
 
+def check_rehearsal(browser, errors, external):
+    sheet = (ROOT / "docs" / "EW7_REHEARSAL.html").as_uri()
+    page = browser.new_page(offline=True, viewport={"width": 320, "height": 700})
+    page.on("pageerror", lambda err: errors.append(str(err)))
+    page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
+    page.on("request", lambda req: external.append(req.url) if req.url != sheet else None)
+    page.goto(sheet)
+    expect(page.locator("#counts")).to_contain_text("8 untested")
+    page.fill("#build", "Test Windows / 7")
+    page.locator("select").first.select_option("Passed")
+    page.locator("select").nth(1).select_option("Blocked")
+    page.locator("li input").first.fill("Ɔyɛ <b>test</b> ŋ")
+    expect(page.locator("#counts")).to_have_text("6 untested · 1 passed · 0 failed · 1 blocked")
+    expect(page.locator("#report")).to_contain_text("Ɔyɛ <b>test</b> ŋ")
+    expect(page.locator("#report b")).to_have_count(0)
+    for scheme in ("light", "dark"):
+        page.emulate_media(color_scheme=scheme)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.emulate_media(media="print")
+    expect(page.locator("main")).not_to_be_visible()
+    expect(page.locator("#report")).to_be_visible()
+    expect(page.locator("#report")).to_contain_text("Test Windows / 7")
+    page.context.close()
+
+
 def check(base, data):
     errors = []
     external = []
@@ -247,6 +272,13 @@ def check(base, data):
         page.click("#prep-copy")
         expect(page.locator("#prep-status")).to_contain_text("Copied")
         assert page.evaluate("navigator.clipboard.readText()") == "1 John 5:4"
+        expect(page.locator("#prep-total")).to_contain_text("0 prepared")
+        page.click("#prep-live")
+        page.click("#prep-next")
+        page.keyboard.press("Escape")
+        expect(page.locator("#prep-total")).to_contain_text("0 prepared")
+        assert page.evaluate("navigator.clipboard.readText()") == "1 John 5:4"
+        page.click("#prep-prev")
         page.click("#prep-mark")
         expect(page.locator("#prep-total")).to_contain_text("1 prepared")
         page.click("#prep-live")
@@ -377,9 +409,27 @@ def check(base, data):
         collision.click("#btn-lyrics-copy")
         expect(collision.locator("#manual-words")).to_have_value("Mɛkra\nƆhene\n\nYɛda ŋ")
         collision.keyboard.press("Escape")
+        collision.click("#tab-btn-slides")
+        collision.fill("#slides-raw-text", "SERMON OF THE WEEK\nRom. 6:6–14\nJohn 3:99")
+        collision.click("#find-scriptures")
+        collision.click("#prep-live")
+        collision.click("#prep-copy")
+        fallback = collision.locator("#prep-status input")
+        expect(fallback).to_have_value("Romans 6:6-14")
+        assert fallback.evaluate("el => el.readOnly && el.selectionStart === 0 && el.selectionEnd === el.value.length")
+        collision.keyboard.press("Escape")
+        collision.click("#prep-next")
+        expect(collision.locator("#prep-copy")).to_be_disabled()
+        expect(collision.locator("#prep-mark")).to_be_disabled()
+        collision.click("#prep-edit")
+        collision.fill("#prep-input", "John 3:16")
+        collision.click("#prep-cancel")
+        expect(collision.locator("#prep-reference")).to_have_text("John 3:99")
+        expect(collision.locator("#prep-total")).to_contain_text("0 prepared")
         assert failures == [(base + "/api/lyrics/vault", 409)], failures
         assert all("409" in text for text in diagnostics), diagnostics
         print("Deliberate concurrent save rejected with HTTP 409. Diagnostics:", diagnostics)
+        check_rehearsal(browser, errors, external)
         browser.close()
     print(f"{views} views, 9 cache-disabled reloads. Errors: {errors}. External requests: {external}")
     assert not errors and not external
