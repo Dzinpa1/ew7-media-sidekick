@@ -13,6 +13,8 @@ jobs:
     env:
       PYTHONUTF8: "1"
       PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1"
+    outputs:
+      tests: ${{ steps.summary.outputs.tests }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -21,16 +23,65 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install pinned source dependencies
-        run: python -m pip install --disable-pip-version-check -r requirements.txt
-      - run: python -m pytest -q -rs -W error
+        id: install
+        run: python -m pip install -q --disable-pip-version-check -r requirements.txt
+      - name: Windows regression suite
+        run: python -m pytest -q -rfEs -W error --tb=short --show-capture=no --junitxml=test-results.xml
+      - name: Summarise Windows tests
+        if: ${{ !cancelled() && hashFiles('test-results.xml') != '' }}
+        id: summary
+        shell: python
+        run: |
+          import os
+          import re
+          from pathlib import Path
+          from xml.etree import ElementTree
+          report = ElementTree.parse("test-results.xml")
+          cases = report.findall(".//testcase")
+          failures = [case for case in cases if case.find("failure") is not None or case.find("error") is not None]
+          skipped = len(report.findall(".//skipped"))
+          passed = len(cases) - len(failures) - skipped
+          counts = f"{passed} passed, {len(failures)} failed, {skipped} skipped"
+          names = []
+          for case in failures:
+              name = case.get("name", "").split("[")[0]
+              locations = re.findall(r"(\w+\.py:\d+)", case[0].text or "")
+              location = locations[-1] if locations else case[0].tag
+              names.append(f"{name} ({location})")
+          names = list(dict.fromkeys(names))
+          summary = counts + (" | " + ", ".join(names) if names else "")
+          with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf8") as output:
+              print("tests=" + summary[:240], file=output)
+          with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf8") as page:
+              print("### Windows regression suite", counts, *names, sep="\n\n", file=page)
       - uses: denoland/setup-deno@v2
+        if: ${{ !cancelled() }}
         with:
           deno-version: v2.x
-      - run: deno check static/app.js static/scripture.js static/designer.js static/exports.js
-      - run: deno lint static/app.js static/scripture.js static/designer.js static/exports.js
+      - if: ${{ !cancelled() }}
+        run: deno check static/app.js static/scripture.js static/designer.js static/exports.js
+      - if: ${{ !cancelled() }}
+        run: deno lint static/app.js static/scripture.js static/designer.js static/exports.js
       - name: Install developer-only browser tooling
-        run: python -m pip install playwright
-      - run: python -m playwright install chromium
-      - run: python scripts/check_booth.py
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        id: browser
+        run: |
+          python -m pip install -q playwright
+          python -m playwright install chromium --only-shell
+      - if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: python scripts/check_booth.py
       - name: Check reference integrity
+        if: ${{ !cancelled() }}
         run: git diff --exit-code HEAD -- reference_v1_1
+
+  result:
+    name: Windows tests · ${{ needs.verify.outputs.tests || 'See setup log' }}
+    needs: verify
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - name: Require all verification steps
+        env:
+          RESULT: ${{ needs.verify.result }}
+        run: test "$RESULT" = success
