@@ -4,7 +4,7 @@
 
 ## Stage 8 verification
 
-Base commit `8b77527` on `stage-7-export-management`. Candidate branch `stage-8-release-audit`. Hold deployment pending [independent Windows review](ANTIGRAVITY_STAGE_8.md). Results below describe the development session before the workspace disconnected. Rerun all gates on the final commit and record its SHA separately.
+Base commit `8b77527` on `stage-7-export-management`. Candidate branch `stage-8-release-audit`. Hold deployment pending [independent Windows review](ANTIGRAVITY_STAGE_8.md). The first table records the development session before reconnection failed. See the hosted Windows results below it. Check the latest commit in GitHub Actions before independent review.
 
 | Check | Development evidence |
 | --- | --- |
@@ -15,6 +15,12 @@ Base commit `8b77527` on `stage-7-export-management`. Candidate branch `stage-8-
 | Deployment | Fixture builds and rollback checks ran without production binaries. The Windows runtime smoke check, actual portable bundle, USB update, tray, PowerPoint and booth hardware remain separate verification gates. Earlier Windows results apply only to their recorded versions. |
 
 The working environment went offline before the final rerun. The changes were reconstructed against the published Stage 7 tree. Treat the recovered branch as a review candidate until verified independently.
+
+### Hosted Windows results
+
+The [initial Windows regression report](https://github.com/Dzinpa1/ew7-media-sidekick/actions/runs/50763118375) recorded 297 passes and four failures. Downloads incorrectly rejected existing presentations on Windows. The corrected implementation compares two open handles for file identity and checks the current path against its history key. New tests cover switched handles, closed streams and changed paths.
+
+The [Windows run on 74f7aeb](https://github.com/Dzinpa1/ew7-media-sidekick/actions/runs/50763750768) recorded 303 passed, zero failed and zero skipped. Deno checks and lint passed. Chromium reached the clipboard read-back assertion, where the original test required LF from the operating system. The updated check asserts the exact LF input at the native write call and accepts only LF or CRLF when reading it back. The UTF-8 text file check remains byte-for-byte.
 
 ## Stage 7 verification
 

@@ -274,9 +274,23 @@ def check(base, data):
         page.click("#previous-slide")
         expect(page.locator("#expanded-number")).to_have_text("1 / 2")
         page.keyboard.press("Escape")
+        # Inspect the exact string Sidekick passes to the native clipboard.
+        # The OS may translate LF to CRLF when the text is read back.
+        page.evaluate("""() => {
+            const clipboard = navigator.clipboard;
+            const write = clipboard.writeText.bind(clipboard);
+            clipboard.writeText = text => {
+                window.boothClipboardInput = text;
+                return write(text);
+            };
+        }""")
         page.keyboard.press("Control+Enter")
         page.wait_for_selector("#lyrics-action-feedback.success")
-        assert page.evaluate("navigator.clipboard.readText()") == "Mɛkra\nƆhene\n\nYɛda ŋ"
+        expected = "Mɛkra\nƆhene\n\nYɛda ŋ"
+        assert page.evaluate("window.boothClipboardInput") == expected
+        actual = page.evaluate("navigator.clipboard.readText()")
+        assert actual.replace("\r\n", "\n") == expected, repr(actual)
+        page.evaluate("delete navigator.clipboard.writeText")
         page.click("#btn-lyrics-export")
         expect(page.locator("#lyrics-action-feedback")).to_contain_text("Exported")
         assert (data / "exports/Mɛkra.txt").read_bytes() == "Mɛkra\nƆhene\n\nYɛda ŋ\n".encode()
