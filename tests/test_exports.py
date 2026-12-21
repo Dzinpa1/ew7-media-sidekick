@@ -391,3 +391,34 @@ def test_combined_scripture_theme_conflict_and_save_as(client):
     )["files"]
     assert copy["path"] == replaced["path"]
     assert len(Presentation(copy["path"]).slides) == 9
+
+
+def test_download_compares_open_handles_and_closes_on_mismatch(client, monkeypatch):
+    (row,) = save(client)["files"]
+    opened = []
+    original = Path.open
+    path = Path(row["path"])
+
+    def keep_stream(self, *args, **kwargs):
+        stream = original(self, *args, **kwargs)
+        if self == path:
+            opened.append(stream)
+        return stream
+
+    monkeypatch.setattr(Path, "open", keep_stream)
+    monkeypatch.setattr(os.path, "sameopenfile", lambda first, second: False)
+    assert client.get(link(row, "download")).status_code == 409
+    assert len(opened) >= 2 and all(stream.closed for stream in opened)
+
+
+def test_download_rechecks_path_after_open(client, monkeypatch):
+    (row,) = save(client)["files"]
+    same = os.path.sameopenfile
+
+    def changed(first, second):
+        assert same(first, second)
+        monkeypatch.setattr(exports, "_id", lambda path, info: "0" * 64)
+        return True
+
+    monkeypatch.setattr(os.path, "sameopenfile", changed)
+    assert client.get(link(row, "download")).status_code == 409

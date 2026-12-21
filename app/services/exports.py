@@ -297,9 +297,17 @@ class ExportStore:
         with LOCK:
             path, _ = self._lookup(key)
             stream = path.open("rb")
-            if _id(path, os.fstat(stream.fileno())) != key:
+            try:
+                # Compare handles with handles and paths with paths. A Windows
+                # descriptor and Path.stat() can expose different file metadata.
+                require_local_storage(path.parent, path)
+                with path.open("rb") as current:
+                    if (not os.path.sameopenfile(stream.fileno(), current.fileno())
+                            or _id(path, path.stat()) != key):
+                        raise SlideGeneratorError(CHANGED, 409)
+            except BaseException:
                 stream.close()
-                raise SlideGeneratorError(CHANGED, 409)
+                raise
             return path.name, stream
 
     def launch(self, key: str, folder: bool):

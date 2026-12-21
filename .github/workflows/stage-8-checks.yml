@@ -15,6 +15,7 @@ jobs:
       PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1"
     outputs:
       tests: ${{ steps.summary.outputs.tests }}
+      booth: ${{ steps.check.outputs.booth }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -47,7 +48,7 @@ jobs:
               name = case.get("name", "").split("[")[0]
               locations = re.findall(r"(\w+\.py:\d+)", case[0].text or "")
               location = locations[-1] if locations else case[0].tag
-              names.append(f"{name} ({location})")
+              names.append(f"{name[:20]} ({location})")
           names = list(dict.fromkeys(names))
           summary = counts + (" | " + ", ".join(names) if names else "")
           with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf8") as output:
@@ -69,13 +70,29 @@ jobs:
           python -m pip install -q playwright
           python -m playwright install chromium --only-shell
       - if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
-        run: python scripts/check_booth.py
+        name: Offline browser rehearsal
+        id: check
+        shell: python
+        run: |
+          import os, re, subprocess, sys
+          run = subprocess.run([sys.executable, "scripts/check_booth.py"], text=True,
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+          print(run.stdout)
+          if run.returncode:
+              frames = re.findall(r'check_booth\.py", line (\d+), in (\w+)', run.stdout)
+              detail = " / ".join(f"{fn}:{line}" for line, fn in frames[-2:])
+              outcome = "Failed " + (detail or "during browser setup")
+          else:
+              outcome = "Offline browser passed"
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as stream:
+              print("booth=" + outcome, file=stream)
+          sys.exit(run.returncode)
       - name: Check reference integrity
         if: ${{ !cancelled() }}
         run: git diff --exit-code HEAD -- reference_v1_1
 
   result:
-    name: Windows tests · ${{ needs.verify.outputs.tests || 'See setup log' }}
+    name: ${{ needs.verify.outputs.booth || 'Browser pending' }} · ${{ needs.verify.outputs.tests || 'See setup log' }}
     needs: verify
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
