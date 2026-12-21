@@ -4,6 +4,8 @@ Review the complete candidate on `stage-8-release-audit`, including the changes 
 
 **Decision requested** — report whether the branch is ready for a supervised church rehearsal. Leave the production installation, GitHub main and all live schedules unchanged. Use a separate review branch for fixes, with one regression test per confirmed defect. Do not merge or deploy during this review.
 
+**Starting evidence** — [Windows CI on baebd7e](https://github.com/Dzinpa1/ew7-media-sidekick/actions/runs/50764382335) passed 303 tests with zero skips, Deno check and lint, the offline browser rehearsal and reference checks. Verify the current tip independently. Pay particular attention to downloads after a restart, real clipboard paste into EasyWorship, paired-device downloads, actual Windows media tools and the clean USB upgrade. The hosted tests use disposable data, fixture media and synthetic releases.
+
 ## Protect the booth
 
 - Use a clean Windows 10 or 11 x64 test account or VM with an isolated working copy. Run automated tests away from real EasyWorship resource folders. Keep documents with private church information, credentials, media and test outputs out of Git and logs.

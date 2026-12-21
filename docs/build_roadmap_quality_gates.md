@@ -4,17 +4,19 @@
 
 ## Stage 8 verification
 
-Base commit `8b77527` on `stage-7-export-management`. Candidate branch `stage-8-release-audit`. Hold deployment pending [independent Windows review](ANTIGRAVITY_STAGE_8.md). The first table records the development session before reconnection failed. See the hosted Windows results below it. Check the latest commit in GitHub Actions before independent review.
+Base commit `8b77527` on `stage-7-export-management`. Candidate branch `stage-8-release-audit`. Hold deployment pending [independent Windows review](ANTIGRAVITY_STAGE_8.md). **Hosted Windows checks passed on [baebd7e](https://github.com/Dzinpa1/ew7-media-sidekick/actions/runs/50764382335).** All 303 tests passed with warnings treated as errors and zero skips. Deno check and lint passed for all four scripts. The Chromium rehearsal covered 64 views and nine cache-disabled reloads. It confirmed no external requests, uncaught page errors or unexpected console errors. A separate conflicting save deliberately returned HTTP 409. Temporary storage ended empty and the reference tree matched Stage 7.
+
+### Earlier development evidence
 
 | Check | Development evidence |
 | --- | --- |
 | Automated suite | 263 passed, 4 Windows-only checks skipped with warnings treated as errors before adding the final regressions. Of the first 27 new checks, 26 passed. One provider fixture constructed a real HTTP client and hit a missing proxy dependency. The revised test replaces the client. |
 | Vault | In a 2,501-song synthetic vault with repeated choruses, the median of three Linux searches for Ohene Kesee fell from 697.6 to 65.1 ms. A lyric phrase fell from 829.9 to 70.7 ms. Measure on the projection PC before drawing conclusions about a real library. |
-| Interface | Twenty initial automated accessibility scans covering the four tabs and Settings at 375 and 1366 pixels in both themes reported no violations. The expanded browser run stopped at the new mocked media stream. The revised fixture uses a real local progress response. Repeat the whole suite. |
+| Interface | Twenty initial automated accessibility scans covering the four tabs and Settings at 375 and 1366 pixels in both themes reported no violations. The expanded browser run stopped at the new mocked media stream. The revised fixture uses a real local progress response and passed on Windows. |
 | Bulletins | The two original PDFs produced 21 presentations containing 180 editable slides across all test modes. The 6 December sermon had 8 passages and 28 verses. A separate browser check downloaded six files with 63 slides, verified their bytes, opened them and confirmed empty temporary storage. |
 | Deployment | Fixture builds and rollback checks ran without production binaries. The Windows runtime smoke check, actual portable bundle, USB update, tray, PowerPoint and booth hardware remain separate verification gates. Earlier Windows results apply only to their recorded versions. |
 
-The working environment went offline before the final rerun. The changes were reconstructed against the published Stage 7 tree. Treat the recovered branch as a review candidate until verified independently.
+The original workspace disconnected before the full rerun. Changes were reconstructed against the published Stage 7 tree and verified on a hosted Windows runner. Recheck the two private PDFs locally against the final commit. They were excluded from GitHub and CI.
 
 ### Hosted Windows results
 
