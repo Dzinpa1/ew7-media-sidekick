@@ -31,8 +31,9 @@ def is_local_request(req: Request) -> bool:
 
 
 class BoothBoundary:
-    def __init__(self, app):
+    def __init__(self, app, *, activity=None):
         self.app = app
+        self.activity = activity
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
@@ -92,8 +93,18 @@ class BoothBoundary:
                 MutableHeaders(scope=message).update(HEADERS)
             await send(message)
 
+        # The single ASGI event loop owns this counter. The tray only reads it.
+        # Exclude long-lived progress streams, which can outlive the actual job.
+        track = self.activity is not None and (
+            req.method in {"POST", "PUT", "PATCH", "DELETE"} or req.url.path.endswith("/download")
+        )
+        if track:
+            self.activity.active_transfers += 1
         try:
             await self.app(scope, bounded_receive, send_headers)
         except _BodyTooLargeError:
             if not response_started:
                 await JSONResponse({"detail": "Provide a file under 25 MB."}, 413, headers=HEADERS)(scope, receive, send)
+        finally:
+            if track:
+                self.activity.active_transfers -= 1

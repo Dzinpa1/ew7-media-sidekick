@@ -5,13 +5,14 @@ from __future__ import annotations
 import logging
 import secrets
 import sqlite3
+import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from app.boundary import BoothBoundary
@@ -69,8 +70,9 @@ def create_app(
         version="1.2.0", docs_url=None, redoc_url=None,
         lifespan=lifespan,
     )
-    application.add_middleware(BoothBoundary)
+    application.add_middleware(BoothBoundary, activity=application.state)
     application.state.lan_password = None
+    application.state.active_transfers = 0
     vault = SongsVault(manager.data_dir / "vault.db", initialize=False)
     media_engine = MediaEngine(manager)
     lyrics_engine = LyricsEngine(manager, vault)
@@ -155,6 +157,10 @@ def create_app(
         name="static",
     )
 
+    @application.get("/api/ready", include_in_schema=False)
+    async def ready() -> Response:
+        return Response(status_code=204, headers={"X-Sidekick-Ready": "ew7-v1"})
+
     @application.get("/", include_in_schema=False)
     def serve_index() -> FileResponse:
         index_path = resolved_static_dir / "index.html"
@@ -171,6 +177,29 @@ def create_app(
 app = create_app()
 
 
+def run_console(*, open_browser: bool = False) -> int:
+    from app.desktop import DEFAULT_PORT, SingleInstanceLock, open_sidekick_browser
+
+    class ConsoleServer(uvicorn.Server):
+        async def startup(self, sockets=None):
+            await super().startup(sockets=sockets)
+            if open_browser and self.started and not self.should_exit:
+                open_sidekick_browser(DEFAULT_PORT)
+
+    lock = SingleInstanceLock()
+    if not lock.acquire():
+        logger.error("Sidekick is already running. Exit from the tray or close the other console.")
+        return 1
+    try:
+        server = ConsoleServer(uvicorn.Config(
+            app, host=get_bind_host(app.state.config_manager), port=DEFAULT_PORT,
+            log_level="info", proxy_headers=False, access_log=False,
+        ))
+        server.run()
+        return 0 if server.started else 1
+    finally:
+        lock.release()
+
+
 if __name__ == "__main__":
-    host = get_bind_host(app.state.config_manager)
-    uvicorn.run(app, host=host, port=8000, log_level="info", proxy_headers=False, access_log=False)
+    raise SystemExit(run_console(open_browser="--open-browser" in sys.argv[1:]))

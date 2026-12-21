@@ -24,7 +24,7 @@ Open **IPHC Slides → Service history**. Search by date or theme, then check th
 
 ## Before going live
 
-- **Media** shows where finished files go. If **Check folders** appears, select it and verify both paths. A local fallback file will not appear automatically in EasyWorship.
+- **Media** shows where finished files go. If **Check folders** appears, select it and verify both paths. If you see **Saved outside EasyWorship** or **Import file**, import the saved file from the folder shown and check playback. Fix the destination before the next download.
 - **Setlist** starts in Vault only. Links stay paused. Use **Choose from vault** for a specific arrangement. Review **Select unfinished** before retrying.
 - **Slides** reads the date above **Order of Service**. Check it against the PDF and name the service, such as Morning or Evening. Prayer points and confessions start selected. Add other sections if needed. Use **Open in Lyrics** for a hymn.
 - Choose **Check edits** and review every flagged passage. For custom formatting, open **Slide designer**, choose **All slides** or **This slide**, preview the result and choose **Apply design**. Select **Build PowerPoint**. Open each presentation in the dated export folder before projection.

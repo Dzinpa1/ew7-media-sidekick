@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 import pypdf
+from lxml import etree
 from pptx import Presentation
 from pptx.opc.constants import RELATIONSHIP_TYPE as RT
 from pptx.oxml.ns import qn
@@ -518,8 +519,24 @@ def validate_template_file(template_path: Path) -> tuple[bool, list[str]]:
             files = archive.infolist()
             if len(files) > 2500 or sum(f.file_size for f in files) > 100 * 1024**2:
                 return False, ["template exceeds size limits"]
-            if any(f.filename.lower().endswith(("vbaproject.bin", ".exe")) for f in files):
+            names = {f.filename.casefold() for f in files}
+            if len(names) != len(files):
+                return False, ["duplicate template parts"]
+            if any(name.endswith(("vbaproject.bin", ".exe")) or
+                   name.startswith(("ppt/activex/", "ppt/embeddings/")) for name in names):
                 return False, ["active content"]
+            parser = etree.XMLParser(no_network=True, resolve_entities=False)
+            for part in files:
+                if not part.filename.casefold().endswith(".rels"):
+                    continue
+                rels = etree.fromstring(archive.read(part), parser)
+                if rels.getroottree().docinfo.doctype:
+                    return False, ["unsupported template relationships"]
+                for rel in rels:
+                    target = rel.get("Target", "").strip()
+                    if (rel.get("TargetMode", "").casefold() == "external"
+                            or target.startswith(("//", "\\")) or ":" in target):
+                        return False, ["external links. Embed pictures and remove links before uploading"]
         prs = Presentation(str(template_path))
         protos = find_prototypes(prs)
     except Exception:
@@ -1130,6 +1147,10 @@ class SlideGeneratorService:
                 return p
             if p.parent != self.templates_dir or p.is_symlink() or p.resolve().parent != self.templates_dir:
                 raise SlideGeneratorError("Choose the default or a template in data/templates.", 400)
+            try:
+                require_local_storage(self.templates_dir.parent, self.templates_dir, p)
+            except OSError as exc:
+                raise SlideGeneratorError("Choose a local, unlinked template.", 400) from exc
             return p
 
         return self.get_default_template_path()
@@ -1153,7 +1174,9 @@ class SlideGeneratorService:
             )
 
         for pptx_file in sorted(self.templates_dir.glob("*.pptx")):
-            if pptx_file.is_symlink():
+            try:
+                require_local_storage(pptx_file)
+            except OSError:
                 continue
             valid, missing = validate_template_file(pptx_file)
             templates.append(
@@ -1202,7 +1225,7 @@ class SlideGeneratorService:
             valid, missing = validate_template_file(staged)
             if not valid:
                 raise SlideGeneratorError(
-                    "Uploaded .pptx is invalid or missing required IPHC slide styles: "
+                    "Cannot use this PowerPoint template. Check the following items. "
                     + ", ".join(missing),
                     status_code=400,
                 )

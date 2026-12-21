@@ -9,6 +9,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import ctypes
 import hashlib
 import os
 import shutil
@@ -18,6 +19,7 @@ import tempfile
 import urllib.request
 import uuid
 import zipfile
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -71,6 +73,9 @@ REQUIRED_RUNTIME_PACKAGES = (
     "pptx",
     "PIL",
     "python_multipart",
+    "annotated_doc", "annotated_types", "anyio", "certifi", "click", "colorama",
+    "h11", "httpcore", "idna", "lxml", "opentelemetry", "primp", "pydantic_core",
+    "soupsieve", "starlette", "typing_extensions", "typing_inspection", "xlsxwriter",
 )
 
 # Dev/test packages excluded when staging site-packages from .venv
@@ -130,30 +135,61 @@ def _is_excluded_site_entry(name: str) -> bool:
     return False
 
 
+def _check_entry(path: Path, *, allow_shared_files: bool = False) -> None:
+    if path.is_symlink() or path.is_junction():
+        raise PackagingError(f"Refusing redirected release path: {path}")
+    if not allow_shared_files and path.is_file() and path.stat().st_nlink > 1:
+        raise PackagingError(f"Refusing shared release file: {path}")
+
+
+def _check_root(path: Path) -> None:
+    # Check before resolve() can erase a junction, including an alias above the target.
+    path = path.absolute()
+    for part in (*reversed(path.parents), path):
+        _check_entry(part)
+
+
+def _check_tree(root: Path, *, allow_shared_files: bool = False) -> None:
+    _check_entry(root, allow_shared_files=allow_shared_files)
+    if root.is_dir():
+        # Check entries before descending, including Windows directory junctions.
+        for child in root.iterdir():
+            _check_tree(child, allow_shared_files=allow_shared_files)
+    elif not root.is_file():
+        raise PackagingError(f"Invalid release entry: {root}")
+
+
 def validate_source_tree(project_root: Path) -> None:
     """Fail loudly if any required source folder, binary, or default asset is missing or empty."""
+    for directory in ("bin", "reference_v1_1", "docs", ".venv", ".venv/Lib", ".build_cache"):
+        _check_entry(project_root / directory)
     for folder in ("app", "static"):
         p = project_root / folder
         if not p.is_dir():
             raise PackagingError(f"Required directory missing: {p}")
+        _check_tree(p)
 
     for filename in REQUIRED_TOP_FILES:
         p = project_root / filename
+        _check_entry(p)
         if not p.is_file() or p.stat().st_size == 0:
             raise PackagingError(f"Required top-level file missing or empty: {p}")
 
     for doc_rel in REQUIRED_DOC_FILES:
         p = project_root / doc_rel
+        _check_entry(p)
         if not p.is_file() or p.stat().st_size == 0:
             raise PackagingError(f"Required documentation file missing or empty: {p}")
 
     for binary in REQUIRED_BINARIES:
         p = project_root / "bin" / binary
+        _check_entry(p)
         if not p.is_file() or p.stat().st_size == 0:
             raise PackagingError(f"Required portable binary missing or empty: {p}")
 
     for asset in REQUIRED_REFERENCE_ASSETS:
         p = project_root / "reference_v1_1" / asset
+        _check_entry(p)
         if not p.is_file() or p.stat().st_size == 0:
             raise PackagingError(f"Required default reference asset missing or empty: {p}")
 
@@ -168,17 +204,18 @@ def ensure_embed_zip(cache_dir: Path, embed_zip_override: Path | None = None) ->
 
     cache_dir.mkdir(parents=True, exist_ok=True)
     cached = cache_dir / PYTHON_EMBED_FILENAME
+    _check_entry(cached)
     if cached.is_file() and cached.stat().st_size > 0:
         return cached
 
-    tmp = cache_dir / f"{PYTHON_EMBED_FILENAME}.download.tmp"
+    tmp = cache_dir / f"{PYTHON_EMBED_FILENAME}.{uuid.uuid4().hex}.tmp"
     print(f"Downloading official Embeddable Python {PYTHON_EMBED_VERSION} -> {cached} ...")
     try:
         req = urllib.request.Request(
             PYTHON_EMBED_URL,
             headers={"User-Agent": "EW7-Sidekick-Packager/1.0"},
         )
-        with urllib.request.urlopen(req, timeout=120) as resp, tmp.open("wb") as out:
+        with urllib.request.urlopen(req, timeout=120) as resp, tmp.open("xb") as out:
             shutil.copyfileobj(resp, out)
         if tmp.stat().st_size == 0:
             raise PackagingError("Downloaded Embeddable Python zip was empty.")
@@ -295,9 +332,11 @@ def install_portable_runtime(
             raise PackagingError(
                 f"Virtual environment site-packages directory not found: {venv_site_packages}"
             )
+        _check_entry(venv_site_packages)
         for entry in venv_site_packages.iterdir():
             if _is_excluded_site_entry(entry.name):
                 continue
+            _check_tree(entry, allow_shared_files=True)
             dest = site_packages / entry.name
             if entry.is_dir():
                 shutil.copytree(entry, dest, ignore=_copy_ignore_pycache)
@@ -405,14 +444,17 @@ def manifest(root: Path) -> str:
 
 
 def verify_bundle(root: Path) -> None:
-    for name in ("data", "temp", "SHA256SUMS"):
-        if (root / name).is_symlink() or (root / name).is_junction():
-            raise PackagingError(f"Refusing redirected bundle entry: {name}")
+    _check_root(root)
+    unexpected = {p.name for p in root.iterdir()} - {*UPGRADE_FILES, *UPGRADE_DIRS, "temp", "data"}
+    if unexpected:
+        raise PackagingError("Unexpected files in the release root. Use a clean release folder.")
+    _check_tree(root)
     audit_bundle(root)
+    _verify_runtime_packages(root / "runtime/Lib/site-packages")
     for name in ("SHA256SUMS", "package_portable.py"):
         if not (root / name).is_file():
             raise PackagingError(f"Missing release file: {name}. Build to a fresh directory.")
-    if (root / "SHA256SUMS").read_text(encoding="utf-8") != manifest(root):
+    if (root / "SHA256SUMS").read_bytes() != manifest(root).encode("utf-8"):
         raise PackagingError("USB files changed. Rebuild or recopy the clean release.")
 
 
@@ -424,21 +466,18 @@ def build_portable_bundle(
     pip_install: bool = False,
     verify_packages: bool = True,
 ) -> Path:
+    _check_root(project_root)
+    _check_root(output_dir)
     root, out = project_root.resolve(), output_dir.resolve()
     if (
         root.is_relative_to(out)
         or (out.is_relative_to(root) and not out.is_relative_to(root / "dist"))
-        or output_dir.is_symlink()
-        or output_dir.is_junction()
         or any(part.casefold() in {"data", "reference_v1_1"} for part in out.parts)
     ):
         raise PackagingError("Choose an isolated release directory outside the source or under dist.")
     validate_source_tree(root)
     if out.exists() and any(out.iterdir()):
         verify_bundle(out)
-        unexpected = {p.name for p in out.iterdir()} - {*UPGRADE_FILES, *UPGRADE_DIRS, "temp", "data"}
-        if unexpected:
-            raise PackagingError("Output contains unrelated files. Choose a new release directory.")
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out.parent, prefix=".build-") as work:
         stage = Path(work) / "release"
@@ -535,6 +574,8 @@ def upgrade_installation(
     create_backup: bool = True,
 ) -> Path | None:
     """Update an existing church PC installation while strictly preserving <target_dir>/data/."""
+    _check_root(bundle_dir)
+    _check_root(target_dir)
     src = bundle_dir.resolve()
     dst = target_dir.resolve()
 
@@ -550,13 +591,13 @@ def upgrade_installation(
     names = [*UPGRADE_DIRS, *UPGRADE_FILES]
     for name in (*names, "data"):
         part = dst / name
-        if part.is_symlink() or part.is_junction():
-            raise PackagingError(f"Refusing redirected installation entry: {name}")
+        _check_entry(part)
     # Leave all existing reference assets in place, including originals from older builds.
     if (dst / "reference_v1_1").exists():
         names.remove("reference_v1_1")
         for asset in REQUIRED_REFERENCE_ASSETS:
             path = dst / "reference_v1_1" / asset
+            _check_entry(path)
             if (
                 not path.is_file()
                 or path.is_symlink()
@@ -609,6 +650,55 @@ def upgrade_installation(
     return backup
 
 
+@contextmanager
+def _upgrade_lock():
+    """Hold the desktop/console mutex throughout a Windows CLI upgrade."""
+    if os.name != "nt":
+        yield
+        return
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p]
+    kernel.CreateMutexW.restype = ctypes.c_void_p
+    kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+    mutex = kernel.CreateMutexW(None, 0, r"Local\EW7MediaSidekick_SingleInstance")
+    error = ctypes.get_last_error()
+    if not mutex:
+        raise PackagingError(f"Cannot check whether Sidekick is active (Windows error {error}).")
+    try:
+        if error == 183:  # ERROR_ALREADY_EXISTS
+            raise PackagingError("Exit Sidekick from the tray and close any Sidekick consoles first.")
+        yield
+    finally:
+        kernel.CloseHandle(mutex)
+
+
+def smoke_windows_release(root: Path) -> None:
+    """Exercise only an already verified, trusted Windows release, without starting a booth."""
+    if os.name != "nt":
+        raise PackagingError("Run the portable runtime smoke check on Windows.")
+    root = root.resolve()
+    imports = (
+        "import sys, pathlib, sqlite3, ssl, app.main, app.desktop, primp, lxml.etree, PIL.Image, pptx, pypdf; "
+        "assert sys.version_info[:2] == (3, 12); "
+        "assert pathlib.Path(app.main.__file__).resolve() == pathlib.Path('app/main.py').resolve(); "
+        "assert sqlite3.connect(':memory:').execute('SELECT 1').fetchone() == (1,)"
+    )
+    commands = [
+        [root / "runtime/python.exe", "-B", "-c", imports],
+        [root / "bin/yt-dlp.exe", "--ignore-config", "--version"],
+        [root / "bin/deno.exe", "--version"],
+        [root / "bin/ffmpeg.exe", "-version"],
+        [root / "bin/ffprobe.exe", "-version"],
+    ]
+    for cmd in commands:
+        proc = subprocess.run(cmd, cwd=root, capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=30, check=False)
+        if proc.returncode:
+            raise PackagingError(f"{cmd[0].name} failed verification: {(proc.stderr or proc.stdout)[-800:]}")
+        print(f"[OK] {cmd[0].name} started.")
+    verify_bundle(root)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Build or upgrade a self-contained portable Windows release of EW7 Media Sidekick."
@@ -630,6 +720,8 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Install packages into runtime via pip --target instead of copying verified .venv site-packages.",
     )
+    parser.add_argument("--smoke", action="store_true",
+                        help="With --verify, run the trusted release's Windows runtime and tool checks.")
     parser.add_argument("--verify", type=Path, help="Check a clean USB release before installation.")
     parser.add_argument(
         "--upgrade",
@@ -649,8 +741,12 @@ def main(argv: list[str] | None = None) -> int:
     output_dir = args.output or (project_root / "dist" / "EW7-Sidekick")
 
     try:
+        if args.smoke and not args.verify:
+            raise PackagingError("Use --smoke with --verify and a trusted clean release.")
         if args.verify:
-            verify_bundle(args.verify.resolve())
+            verify_bundle(args.verify)
+            if args.smoke:
+                smoke_windows_release(args.verify)
             print("[OK] Clean release and SHA-256 manifest verified.")
             return 0
         if args.upgrade is not None:
@@ -660,7 +756,7 @@ def main(argv: list[str] | None = None) -> int:
             ):
                 raise PackagingError("Build output and installation must be separate.")
             bundle_dir = (
-                args.source_bundle.resolve()
+                args.source_bundle
                 if args.source_bundle is not None
                 else build_portable_bundle(
                     project_root,
@@ -669,7 +765,8 @@ def main(argv: list[str] | None = None) -> int:
                     pip_install=args.pip_install,
                 )
             )
-            backup = upgrade_installation(bundle_dir, args.upgrade)
+            with _upgrade_lock():
+                backup = upgrade_installation(bundle_dir, args.upgrade)
             print(f"[OK] Upgraded {args.upgrade.resolve()} (preserved /data/).")
             if backup:
                 print(f"[OK] Backup saved to {backup}.")

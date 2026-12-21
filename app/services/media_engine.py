@@ -390,6 +390,8 @@ def build_ffmpeg_command(
                 "veryfast",
                 "-crf",
                 "23",
+                "-vf",
+                "pad=ceil(iw/2)*2:ceil(ih/2)*2",
                 "-pix_fmt",
                 "yuv420p",
             ]
@@ -428,6 +430,7 @@ class JobState:
         speed: str = "",
         filename: str | None = None,
         destination: str | None = None,
+        local_fallback: bool = False,
         error: str | None = None,
         done: bool = False,
     ) -> None:
@@ -439,6 +442,7 @@ class JobState:
                 speed=speed,
                 filename=filename,
                 destination=destination,
+                local_fallback=local_fallback,
                 error=error,
             )
             self.event = evt
@@ -704,8 +708,10 @@ class MediaEngine:
             str(ffprobe),
             "-v",
             "error",
+            "-protocol_whitelist",
+            "file,pipe",
             "-show_entries",
-            "stream=codec_type,codec_name",
+            "stream=codec_type,codec_name:stream_disposition=attached_pic",
             "-of",
             "json",
             str(media_path),
@@ -721,7 +727,14 @@ class MediaEngine:
 
         vcodec: str | None = None
         acodec: str | None = None
-        for stream in parsed.get("streams", []):
+        if not isinstance(parsed, dict) or not isinstance(parsed.get("streams"), list):
+            return None, None
+        for stream in parsed["streams"]:
+            if not isinstance(stream, dict):
+                continue
+            flags = stream.get("disposition")
+            if isinstance(flags, dict) and flags.get("attached_pic") == 1:
+                continue
             ctype = stream.get("codec_type")
             cname = stream.get("codec_name")
             if ctype == "video" and not vcodec and isinstance(cname, str):
@@ -933,6 +946,7 @@ class MediaEngine:
                 speed="",
                 filename=final_path.name,
                 destination=str(final_path.parent),
+                local_fallback=self.config_manager.is_fallback_media(final_path),
                 done=True,
             )
         except MediaEngineError as exc:

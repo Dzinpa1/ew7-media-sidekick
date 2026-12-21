@@ -5,7 +5,6 @@ from __future__ import annotations
 import errno
 import io
 import json
-import os
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -169,6 +168,7 @@ def test_build_ffmpeg_command_fast_copy_and_reencode_paths(tmp_path: Path) -> No
     cmd_vp9 = build_ffmpeg_command(
         bin_dir, src, dst, "720p", video_codec="vp9", audio_codec="opus", loudnorm=True
     )
+    assert cmd_vp9[cmd_vp9.index("-vf") + 1] == "pad=ceil(iw/2)*2:ceil(ih/2)*2"
     assert cmd_vp9[cmd_vp9.index("-c:v") + 1] == "libx264"
     assert cmd_vp9[cmd_vp9.index("-preset") + 1] == "veryfast"
     assert cmd_vp9[cmd_vp9.index("-crf") + 1] == "23"

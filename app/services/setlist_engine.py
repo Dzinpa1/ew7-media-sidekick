@@ -271,7 +271,6 @@ def parse_whatsapp_setlist(
         # Offline-only Local Vault check (zero network calls)
         if counter >= 60 or len(cleaned) > 240:
             raise SetlistEngineError("Use up to 60 entries and 240 characters per title.", 422)
-        vault_hit = vault.exact_song(cleaned)
 
         counter += 1
         items.append(
@@ -283,11 +282,14 @@ def parse_whatsapp_setlist(
                 checked=True,
                 preset=default_preset,
                 loudnorm=default_loudnorm,
-                in_vault=vault_hit is not None,
-                vault_song_id=vault_hit["id"] if vault_hit else None,
-                vault_title=vault_hit["title"] if vault_hit else None,
             )
         )
+
+    matches = vault.setlist_matches(seen_songs)
+    for item in items:
+        if item.kind == "song" and (hit := matches.get(fold_for_search(item.title))):
+            item.in_vault = True
+            item.vault_song_id, item.vault_title = hit
 
     song_count = sum(1 for item in items if item.kind == "song")
     media_count = sum(1 for item in items if item.kind == "media")
@@ -547,4 +549,6 @@ class SetlistEngine:
         folder_label = str(final_path.parent)
         res_slot.status = "done"
         res_slot.filename = final_path.name
-        res_slot.message = f"Saved to {folder_label}: {final_path.name}"
+        res_slot.local_fallback = self.config_manager.is_fallback_media(final_path)
+        label = "Saved outside EasyWorship. Import from" if res_slot.local_fallback else "Saved to"
+        res_slot.message = f"{label} {folder_label}: {final_path.name}"

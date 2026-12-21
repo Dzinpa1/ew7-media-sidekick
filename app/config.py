@@ -210,15 +210,17 @@ class ConfigManager:
         """Resolve one configured EW7 folder, falling back to ./data/dev_ew7/* if missing."""
         target = Path(configured)
         if not target.is_absolute():
-            target = (self.base_dir / target).resolve()
+            target = self.base_dir / target
 
         if (target.name.casefold() == fallback_dir.name.casefold()
-                and target.parent.name.casefold() == "resources"
-                and target.resolve().parent.name.casefold() == "resources"
-                and target.resolve().name.casefold() == fallback_dir.name.casefold()
-                and not target.resolve().is_relative_to(self.base_dir / "reference_v1_1")
-                and target.is_dir()):
-            return target, False
+                and target.parent.name.casefold() == "resources"):
+            try:
+                # Never run a write probe through a redirected media path.
+                require_local_storage(*reversed(target.parents), target)
+                if target.is_dir() and not target.resolve().is_relative_to(self.base_dir / "reference_v1_1"):
+                    return target, False
+            except OSError:
+                logger.warning("Media folder unavailable or redirected. Using the local copy.")
 
         require_local_storage(self.data_dir, fallback_dir.parent, fallback_dir)
         try:
@@ -226,6 +228,10 @@ class ConfigManager:
         except OSError as exc:
             logger.warning("Failed to create Dev-Mode fallback directory %s: %s", fallback_dir, exc)
         return fallback_dir, True
+
+    def is_fallback_media(self, path: Path) -> bool:
+        """Report the actual delivery path even if the other media folder is missing."""
+        return path.parent in (self.dev_audio_dir, self.dev_videos_dir)
 
     def resolve_media_dirs(self, settings: AppSettings | None = None) -> ResolvedMediaDirs:
         """Resolve Videos and Audio directories with automatic Dev-Mode fallback."""

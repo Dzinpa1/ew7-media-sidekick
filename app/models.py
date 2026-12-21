@@ -153,6 +153,7 @@ class MediaProgressEvent(BaseModel):
     percent: float = 0.0
     speed: str = ""
     destination: str | None = None
+    local_fallback: bool = False
     filename: str | None = None
     error: str | None = None
 
@@ -163,8 +164,8 @@ class VaultSongSaveRequest(BaseModel):
     # Missing for older API clients, empty for new songs in the editor.
     expected_revision: str | None = Field(default=None, max_length=64)
     title: str = Field(min_length=1, max_length=300)
-    artist: str = ""
-    language: str = "en"
+    artist: str = Field(default="", max_length=300)
+    language: str = Field(default="en", max_length=48)
     raw_lyrics: str = Field(min_length=1, max_length=60000)
     source: Literal["vault", "lrclib", "web", "manual"] = "manual"
 
@@ -238,8 +239,8 @@ class LyricsExportRequest(BaseModel):
     # Missing for older API clients, empty for new songs in the editor.
     expected_revision: str | None = Field(default=None, max_length=64)
     title: str = Field(min_length=1, max_length=300)
-    artist: str = ""
-    language: str = "en"
+    artist: str = Field(default="", max_length=300)
+    language: str = Field(default="en", max_length=48)
     raw_lyrics: str = Field(min_length=1, max_length=60000)
     source: Literal["vault", "lrclib", "web", "manual"] = "manual"
     strip_headers: bool = True
@@ -283,7 +284,7 @@ class SetlistItem(BaseModel):
     start_time: str | None = Field(default=None, max_length=32)
     end_time: str | None = Field(default=None, max_length=32)
     in_vault: bool = False
-    vault_song_id: int | None = None
+    vault_song_id: int | None = Field(default=None, ge=1, le=2**63 - 1)
     vault_title: str | None = None
     chosen_revision: str | None = Field(default=None, max_length=64)
 
@@ -322,6 +323,7 @@ class SetlistItemResult(BaseModel):
     preset: Literal["720p", "1080p", "mp3"] = "720p"
     status: Literal["pending", "running", "done", "needs_review", "error", "cancelled"] = "pending"
     message: str = ""
+    local_fallback: bool = False
     filename: str | None = None
     source: str | None = None
     formatted_text: str | None = None

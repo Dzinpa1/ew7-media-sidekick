@@ -1498,10 +1498,18 @@
         : preset === "mp3"
         ? "EW7 Audio folder"
         : "EW7 Videos folder");
-      elements.mediaProgressResult.textContent = `Saved "${evt.filename}" to ${targetDir}`;
-      elements.mediaProgressResult.className = "progress-result ok";
       elements.btnMediaDrop.disabled = false;
-      showToast(`File saved: ${evt.filename}`, "ok");
+      if (evt.local_fallback) {
+        elements.mediaProgressStatus.textContent = "Saved outside EasyWorship";
+        elements.mediaProgressResult.textContent =
+          `Import "${evt.filename}" from ${targetDir}. Check the media folder in Settings before the next download.`;
+        elements.mediaProgressResult.className = "progress-result warning";
+        showToast("File saved locally. Import it into EasyWorship.", "warning");
+      } else {
+        elements.mediaProgressResult.textContent = `Saved "${evt.filename}" to ${targetDir}`;
+        elements.mediaProgressResult.className = "progress-result ok";
+        showToast(`File saved: ${evt.filename}`, "ok");
+      }
     } else if (evt.status === "Cancelled") {
       elements.btnMediaDrop.disabled = false;
       elements.mediaProgressSpeed.textContent = "";
@@ -1705,7 +1713,7 @@
     document.getElementById("setlist-notes").textContent = [
       skippedLines ? skippedLines + " message lines skipped. Check for missing songs." : "",
       vaultOnly.checked && media ? "Media links are paused in Vault only." : "",
-      done ? done + " ready. Completed items stay available when you retry." : "",
+      done ? done + " saved. Completed items stay available when you retry." : "",
     ].filter(Boolean).join(" ");
     document.getElementById("setlist-run-hint").textContent = changed
       ? "Message changed. Review it again or restore the original to keep this checklist."
@@ -1718,6 +1726,7 @@
     if (res.status === "cancelled") return { cls: "badge-pending", label: "Skipped" };
     if (res.status === "pending") return { cls: "badge-pending", label: "Queued" };
     if (res.status === "running") return { cls: "badge-pending", label: "Running..." };
+    if (res.status === "done" && res.local_fallback) return { cls: "badge-dev", label: "Import file" };
     if (res.status === "done") return { cls: "badge-ok", label: "Ready" };
     if (res.status === "needs_review") return { cls: "badge-dev", label: "Needs Review" };
     return { cls: "badge-err", label: "Failed" };
@@ -2113,7 +2122,7 @@
       if (evt.status === "cancelled") {
         elements.setlistBatchStatus.textContent = `Stopped after ${completed} of ${total} items`;
       } else {
-        const ready = evt.items.filter(i => i.status === "done").length;
+        const ready = evt.items.filter(i => i.status === "done" && !i.local_fallback).length;
         elements.setlistBatchStatus.textContent = ready + " ready · " + (total - ready) + " to review";
         showToast(elements.setlistBatchStatus.textContent, ready === total ? "ok" : "warning");
       }

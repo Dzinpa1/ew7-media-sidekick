@@ -53,4 +53,4 @@ Need console output for debugging? Run `start_sidekick_console.bat`. To stop a r
 
 Supply trusted Windows builds of `yt-dlp.exe`, `deno.exe`, `ffmpeg.exe` and `ffprobe.exe` under `bin` for media and packaging. The vault and slides work without them. Check JavaScript with `bin\deno.exe check static\app.js static\scripture.js static\designer.js static\exports.js`. No Node build or external UI assets are required. Run one server per installation.
 
-The historical blueprint and verification ledger in the source tree record earlier milestones. The linked guides describe the current behavior.
+Before switching booth versions, complete the [Windows rehearsal and recovery checks](docs/DEPLOYMENT_GUIDE.md). The source tree also includes the Stage 8 independent review brief in `docs/ANTIGRAVITY_STAGE_8.md` and the evidence log in `docs/build_roadmap_quality_gates.md`. A previous Windows rehearsal covers only the commit tested.

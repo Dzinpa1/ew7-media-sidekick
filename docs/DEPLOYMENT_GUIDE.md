@@ -10,9 +10,13 @@ Use a clean 64-bit Python 3.12 virtual environment built from the pinned require
 
 ```bat
 .venv\Scripts\python.exe scripts\package_portable.py
-.venv\Scripts\python.exe scripts\package_portable.py --verify "dist\EW7-Sidekick"
+.venv\Scripts\python.exe scripts\package_portable.py --verify "dist\EW7-Sidekick" --smoke
 .venv\Scripts\python.exe scripts\package_portable.py --verify "E:\EW7-Sidekick"
 ```
+
+Use `--verify` alone for a file check. The additional `--smoke` flag runs code from the release. Use it only with a trusted Windows build. It imports the application with the embedded Python, checks SQLite in memory, runs all four tools with version arguments and checks the clean bundle again. A missing DLL, incompatible Python module or tool launch failure blocks release. A successful smoke check still requires a playback rehearsal.
+
+Use a dedicated release directory. Verification rejects unexpected root entries, linked files, redirected folders and missing runtime packages. If a previous bundle fails the stricter checks, build into a new empty folder. Keep the old release and church files intact.
 
 A clean release includes a portable Python runtime (`python.exe` + `pythonw.exe`), four executables (`yt-dlp.exe`, `deno.exe`, `ffmpeg.exe`, `ffprobe.exe`), application, local UI + `sidekick.ico`, two reference assets, the guides, desktop launchers (`start_sidekick.bat`, `create_desktop_shortcut.bat`, `stop_sidekick.bat`, `start_sidekick_console.bat`), updater, `VERSION.txt`, and `SHA256SUMS`. Data and temp must be empty. The manifest detects accidental changes and transfer errors. It cannot authenticate the publisher. Use trusted media. A bundle from a previous format may lack a manifest. Choose a new output folder instead of building over it.
 
@@ -48,7 +52,7 @@ From the clean USB release run `update_sidekick.bat` and enter the existing inst
 .venv\Scripts\python.exe scripts\package_portable.py --source-bundle "E:\EW7-Sidekick" --upgrade "C:\Church Media\EW7-Sidekick"
 ```
 
-The updater stages and verifies files beside the installation before replacing code. Allow space for the new release and the previous version. Existing reference files must match the release and stay in place. Missing or differing files inside an existing reference folder require a fresh installation alongside the old one. The updater leaves data untouched and prints the sibling backup path. Previous backups are retained.
+The Windows updater acquires the same session lock as the desktop and console before staging. Exit all Sidekick windows and tray instances first. Run the stop script from the installation that is actually running. The updater stages and verifies files beside the installation before replacing code. Allow space for the new release and the previous version. Existing reference files must match the release and stay in place. Missing or differing files inside an existing reference folder require a fresh installation alongside the old one. The updater leaves data untouched and prints the sibling backup path. Previous backups are retained.
 
 **Rollback** after a completed upgrade by stopping Sidekick and restoring the previous code folders (app, static, bin, runtime, docs) and top-level files from the indicated backup. Keep the unchanged reference folder and current data in place. Restore code folders as complete units. Rehearse again. If rollback reports a failure, keep both directories and use your last known working installation. For a data restore, stop Sidekick and restore one complete matching backup to an empty data folder. Never mix vault files from different dates.
 
@@ -58,7 +62,7 @@ The updater stages and verifies files beside the installation before replacing c
 | --- | --- |
 | Desktop shortcut missing or outdated | Run `create_desktop_shortcut.bat` from the current installation as the booth user. Windows supplies the Desktop location, including OneDrive or a redirected folder. If it is unavailable, use `start_sidekick.bat` directly and retry when the folder is writable. Keep OneDrive settings unchanged. Recreate the shortcut after moving the installation or changing drives. |
 | Browser cannot connect | Check the system tray icon, `data\sidekick.log`, or run `start_sidekick_console.bat` to inspect startup errors or port 8000 conflicts. |
-| Check folders or missing media | Verify both folder names and write permissions. Inspect the displayed fallback paths. Files already saved there stay there. |
+| Check folders or missing media | Verify both folder names and write permissions. Select direct local media paths without junctions. Inspect the displayed fallback paths. Files already saved there stay there. |
 | Media update could not restore the previous version | Stop Sidekick. Preserve the named recovery copy in the bin folder. Restore the media tool from a verified release or the known working backup, then confirm its version in Settings before the next download. |
 | Media tools missing | Check the four executables and any antivirus quarantine. Restore from a trusted release. |
 | Online search or download fails | Confirm internet access and a public link. Between services try **Settings → Media tools → Update downloader** when idle. HTTP 409 means another job or update is running. |

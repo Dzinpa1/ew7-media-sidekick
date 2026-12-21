@@ -312,14 +312,17 @@ class LyricsEngine:
         for entry in payload:
             if not isinstance(entry, dict):
                 continue
-            plain = (entry.get("plainLyrics") or "").strip()
-            if not plain and entry.get("syncedLyrics"):
-                plain = strip_synced_timestamps(str(entry["syncedLyrics"]))
-            if not plain:
+            value = entry.get("plainLyrics")
+            plain = value.strip() if isinstance(value, str) else ""
+            if not plain and isinstance(entry.get("syncedLyrics"), str):
+                plain = strip_synced_timestamps(entry["syncedLyrics"])
+            if not plain or len(plain) > 60000:
                 continue
 
             title = str(entry.get("trackName") or entry.get("name") or query).strip()
             artist = str(entry.get("artistName") or "").strip()
+            if not title or len(title) > 300 or len(artist) > 300:
+                continue
             key = (fold_for_search(title), fold_for_search(artist))
             if key in seen:
                 continue

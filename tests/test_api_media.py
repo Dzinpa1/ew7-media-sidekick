@@ -183,6 +183,7 @@ def test_media_download_and_sse_progress_stream_success(
     assert statuses[-1] == "Ready in EasyWorship!"
     assert events[-1]["percent"] == 100.0
     assert events[-1]["filename"] == "Sunday Rescue Song.mp4"
+    assert events[-1]["local_fallback"] is True
     assert events[-1]["error"] is None
     assert (mgr.dev_videos_dir / "Sunday Rescue Song.mp4").is_file()
     assert list(mgr.temp_dir.iterdir()) == []

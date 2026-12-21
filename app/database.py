@@ -9,6 +9,8 @@ import sqlite3
 import unicodedata
 from contextlib import closing
 from difflib import SequenceMatcher
+from functools import lru_cache
+from heapq import nlargest
 from pathlib import Path
 from typing import Any
 
@@ -40,87 +42,58 @@ def fold_for_search(text: str) -> str:
     return NON_ALNUM_RE.sub(" ", no_apostrophes).strip()
 
 
-def _fuzzy_tokens_match(query_tokens: list[str], candidate_tokens: list[str], threshold: float = 0.74) -> bool:
-    if not query_tokens or not candidate_tokens:
-        return False
-    for qt in query_tokens:
-        matched = False
-        for ct in candidate_tokens:
-            if qt == ct or (len(qt) >= 3 and qt in ct):
-                matched = True
-                break
-            sm = SequenceMatcher(None, qt, ct)
-            if sm.quick_ratio() >= threshold and sm.ratio() >= threshold:
-                matched = True
-                break
-        if not matched:
-            return False
-    return True
+def _similarity(query: str, text: str, threshold: float) -> float:
+    # Skip impossible length pairs before building SequenceMatcher's character index.
+    if 2 * min(len(query), len(text)) < threshold * (len(query) + len(text)):
+        return 0.0
+    match = SequenceMatcher(None, query, text)
+    return match.ratio() if match.quick_ratio() >= threshold else 0.0
 
 
-def _score_song(folded_query: str, q_tokens: list[str], row: dict[str, Any]) -> float:
-    """Score a vault song, ranking title/artist matches strictly above lyric-body matches."""
-    folded_title = fold_for_search(row["title"])
-    folded_artist = fold_for_search(row["artist"])
-    folded_header = f"{folded_title} {folded_artist}".strip()
-    header_tokens = folded_header.split()
+def _scorer(query: str):
+    """Keep small caches only for this search, never across edits or vaults."""
+    tokens = query.split()
+    folded = lru_cache(maxsize=4096)(fold_for_search)
+    similar = lru_cache(maxsize=4096)(_similarity)
 
-    # 1. Title & Artist matches (0.65 .. 1.00)
-    if folded_title == folded_query:
-        return 1.00
-    if folded_query in folded_title:
-        return 0.94 if folded_title.startswith(folded_query) else 0.90
-    if folded_query in folded_header:
-        return 0.87
-    if q_tokens and all(tok in header_tokens or any(tok in ht for ht in header_tokens) for tok in q_tokens):
-        return 0.84
+    def fold(text):
+        return folded(text) if len(text) <= 256 else fold_for_search(text)
 
-    sm_title = SequenceMatcher(None, folded_query, folded_title)
-    title_ratio = sm_title.ratio() if sm_title.quick_ratio() >= 0.65 else 0.0
-    sm_header = SequenceMatcher(None, folded_query, folded_header)
-    header_ratio = sm_header.ratio() if sm_header.quick_ratio() >= 0.65 else 0.0
-    best_header_ratio = max(title_ratio, header_ratio)
-    if best_header_ratio >= 0.65:
-        return 0.65 + (best_header_ratio - 0.65) * 0.50
+    def score(row: sqlite3.Row) -> float:
+        title = fold(row["title"])
+        header = (title + " " + fold(row["artist"] or "")).strip()
+        if title == query:
+            return 1.0
+        if query in title:
+            return 0.94 if title.startswith(query) else 0.90
+        if query in header:
+            return 0.87
+        if all(t in header for t in tokens):
+            return 0.84
+        best = max(_similarity(query, title, 0.65), _similarity(query, header, 0.65))
+        if best >= 0.65:
+            return 0.65 + (best - 0.65) * 0.50
+        words = header.split()
+        if all(any(t == word or (len(t) >= 3 and t in word) or similar(t, word, 0.74) >= 0.74
+                   for word in words) for t in tokens):
+            return 0.74
 
-    if _fuzzy_tokens_match(q_tokens, header_tokens, threshold=0.74):
-        return 0.74
-
-    # 2. Chorus-line / raw_lyrics matches (0.40 .. 0.60)
-    raw_lyrics = row.get("raw_lyrics") or ""
-    folded_lyrics = fold_for_search(raw_lyrics)
-    if not folded_lyrics:
+        # A phrase may cross stanza boundaries. Preserve the separate lines
+        # for fuzzy matches without normalizing the entire song a second time.
+        lines = [fold(line) for line in (row["raw_lyrics"] or "").splitlines()]
+        lyrics = " ".join(filter(None, lines))
+        if query in lyrics:
+            return 0.60
+        if (len(tokens) >= 2 or len(tokens[0]) >= 4) and all(t in lyrics for t in tokens):
+            return 0.54
+        if len(query) >= 5:
+            best = max((similar(query, line, 0.72) for line in set(lines)
+                        if min(len(query), len(line)) >= 0.60 * max(len(query), len(line))), default=0)
+            if best >= 0.72:
+                return 0.40 + (best - 0.72) * 0.50
         return 0.0
 
-    if folded_query in folded_lyrics:
-        return 0.60
-
-    lyric_tokens = folded_lyrics.split()
-    if q_tokens and (len(q_tokens) >= 2 or len(q_tokens[0]) >= 4):
-        if all(tok in lyric_tokens or any(tok in lt for lt in lyric_tokens) for tok in q_tokens):
-            return 0.54
-
-    # Line-level fuzzy match for slightly misspelled chorus lines
-    q_len = len(folded_query)
-    if q_len >= 5:
-        best_line_ratio = 0.0
-        for line in raw_lyrics.splitlines():
-            fl = fold_for_search(line)
-            if not fl:
-                continue
-            max_len = max(q_len, len(fl))
-            if abs(q_len - len(fl)) > max_len * 0.4:
-                continue
-            sm = SequenceMatcher(None, folded_query, fl)
-            if sm.quick_ratio() < 0.72:
-                continue
-            ratio = sm.ratio()
-            if ratio > best_line_ratio:
-                best_line_ratio = ratio
-        if best_line_ratio >= 0.72:
-            return 0.40 + (best_line_ratio - 0.72) * 0.50
-
-    return 0.0
+    return score
 
 
 class SongConflict(Exception):
@@ -205,6 +178,23 @@ class SongsVault:
             conn.create_function("folded", 1, fold_for_search)
             rows = conn.execute("SELECT * FROM songs WHERE folded(title) = ? LIMIT 2", (key,)).fetchall()
         return self._row_to_dict(rows[0]) if len(rows) == 1 else None
+
+    def setlist_matches(self, titles: set[str]) -> dict[str, tuple[int, str]]:
+        """Match folded keys in one scan. Multiple arrangements always require review."""
+        matches: dict[str, tuple[int, str]] = {}
+        if not titles:
+            return matches
+        seen: set[str] = set()
+        with closing(self._connect()) as conn:
+            for row in conn.execute("SELECT id, title FROM songs"):
+                key = fold_for_search(row["title"])
+                if key in titles:
+                    if key in seen:
+                        matches.pop(key, None)
+                    else:
+                        matches[key] = (row["id"], row["title"])
+                        seen.add(key)
+        return matches
 
     def count_songs(self) -> int:
         with closing(self._connect()) as conn:
@@ -321,23 +311,9 @@ class SongsVault:
         folded_q = fold_for_search(query)
         if not folded_q:
             return []
-        q_tokens = folded_q.split()
-
-        with closing(self._connect()) as conn, conn:
-            rows = conn.execute(
-                """
-                SELECT id, title, artist, language, raw_lyrics, source, created_at, updated_at
-                FROM songs
-                ORDER BY updated_at DESC, id DESC
-                """
-            ).fetchall()
-
-        scored: list[tuple[float, int, dict[str, Any]]] = []
-        for idx, row in enumerate(rows):
-            song = self._row_to_dict(row)
-            score = _score_song(folded_q, q_tokens, song)
-            if score > 0.0:
-                scored.append((score, -idx, song))
-
-        scored.sort(key=lambda item: (item[0], item[1]), reverse=True)
-        return [item[2] for item in scored[:limit]]
+        score = _scorer(folded_q)
+        with closing(self._connect()) as conn:
+            rows = conn.execute("SELECT * FROM songs ORDER BY updated_at DESC, id DESC")
+            ranked = ((value, row) for row in rows if (value := score(row)) > 0)
+            # nlargest is stable for ties. Only returned rows need revision hashes.
+            return [self._row_to_dict(row) for _, row in nlargest(limit, ranked, key=lambda item: item[0])]

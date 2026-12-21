@@ -44,6 +44,17 @@ def check_media(page, base):
     expect(page.locator("#trim-status")).to_have_text("Clip length 1:34.500")
     page.click("#reset-trim")
     expect(page.locator("#trim-bar")).not_to_be_visible()
+    # The disposable server returns real SSE snapshots from two completed test jobs.
+    for preset, status, location in [
+        ("mp3", "Saved outside EasyWorship", "Local/Audio"),
+        ("720p", "File saved", "Resources/Videos"),
+    ]:
+        page.select_option("#media-preset", preset)
+        page.click("#btn-media-drop")
+        expect(page.locator("#media-progress-status")).to_have_text(status)
+        expect(page.locator("#media-progress-result")).to_contain_text(location)
+        expect(page.locator("#btn-media-drop")).to_be_enabled()
+        expect(page.locator("#cancel-media")).to_be_hidden()
     page.fill("#media-start", "00:15")
     page.fill("#media-query-input", "New selection")
     expect(page.locator("#media-start")).to_have_value("")
@@ -501,11 +512,28 @@ def main():
         port = sock.getsockname()[1]
         sock.close()
         base = f"http://127.0.0.1:{port}"
-        code = (
-            "import sys,uvicorn; from pathlib import Path; from app.main import create_app, ConfigManager; "
-            "uvicorn.run(create_app(ConfigManager(Path(sys.argv[1]))),host='127.0.0.1',"
-            "port=int(sys.argv[2]),access_log=False,proxy_headers=False)"
-        )
+        code = """
+import sys
+from pathlib import Path
+import uvicorn
+from app.main import create_app, ConfigManager
+from app.services.media_engine import JobState
+
+app = create_app(ConfigManager(Path(sys.argv[1])))
+engine = app.state.media_engine
+
+def finished_download(request):
+    local = request.preset == "mp3"
+    job = JobState(job_id=request.preset)
+    job.push("Ready in EasyWorship!", done=True, percent=100, local_fallback=local,
+             filename="Aseda.mp3" if local else "Aseda.mp4",
+             destination="Local/Audio" if local else "Resources/Videos")
+    engine._jobs[job.job_id] = job
+    return job
+
+engine.start_download_job = finished_download
+uvicorn.run(app, host="127.0.0.1", port=int(sys.argv[2]), access_log=False, proxy_headers=False)
+"""
         server = subprocess.Popen(
             [os.getenv("BOOTH_PYTHON", sys.executable), "-c", code, temp, str(port)], cwd=ROOT
         )

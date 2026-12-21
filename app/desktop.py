@@ -149,15 +149,16 @@ def write_pid_file(data_dir: Path, pid: int | None = None) -> Path:
 def remove_pid_file(data_dir: Path, expected_pid: int | None = None) -> None:
     """Remove /data/sidekick.pid if it belongs to this process (or unconditionally if expected_pid is None)."""
     pid_path = data_dir / "sidekick.pid"
-    if not pid_path.exists():
-        return
+    from app.config import require_local_storage
+
     try:
+        require_local_storage(data_dir, pid_path)
         if expected_pid is not None:
             content = pid_path.read_text(encoding="utf-8").strip()
             if content and content != str(expected_pid):
                 return
         pid_path.unlink(missing_ok=True)
-    except OSError:
+    except (OSError, UnicodeError):
         pass
 
 
@@ -173,14 +174,13 @@ def show_message_box(title: str, message: str, flags: int = MB_OK | MB_ICONINFOR
 
 
 def is_server_healthy(port: int = DEFAULT_PORT, timeout: float = 2.0) -> bool:
-    """Return True when the local Sidekick HTTP server responds 200 on fast static endpoint."""
+    """Check the Sidekick readiness marker without consuming arbitrary response bodies."""
     conn: http.client.HTTPConnection | None = None
     try:
         conn = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
-        conn.request("GET", "/favicon.ico", headers={"Host": f"127.0.0.1:{port}"})
-        resp = conn.getresponse()
-        resp.read()
-        return resp.status == 200
+        conn.request("GET", "/api/ready", headers={"Host": f"127.0.0.1:{port}"})
+        with conn.getresponse() as resp:
+            return resp.status == 204 and resp.getheader("X-Sidekick-Ready") == "ew7-v1"
     except (OSError, http.client.HTTPException, TimeoutError):
         return False
     finally:
@@ -198,7 +198,7 @@ def wait_for_server_ready(
     poll_interval: float = 0.15,
     abort_check: Any = None,
 ) -> bool:
-    """Poll the local server until it responds 200 or timeout/abort is reached."""
+    """Poll the local server until Sidekick is ready or timeout/abort is reached."""
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if abort_check is not None and abort_check():
@@ -364,8 +364,9 @@ def _write_shortcut(root: Path, pythonw: Path, icon_path: Path, dest: Path) -> N
         + "$sc.Save()"
     )
     creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    powershell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
     res = subprocess.run(
-        ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps_script],
+        [str(powershell), "-NoProfile", "-NonInteractive", "-Command", ps_script],
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -402,7 +403,8 @@ class SingleInstanceLock:
         handle = kernel32.CreateMutexW(None, False, self.name)
         err = ctypes.get_last_error()
         if not handle:
-            return True
+            logger.error("Cannot check for another Sidekick instance (Windows error %s).", err)
+            return False
         self._handle = int(handle)
         if err == ERROR_ALREADY_EXISTS:
             self.already_running = True
@@ -438,7 +440,23 @@ def request_graceful_stop(data_dir: Path, *, port: int = DEFAULT_PORT, timeout: 
     user32.PostMessageW.restype = ctypes.c_int
 
     hwnd = user32.FindWindowW(TRAY_WINDOW_CLASS, TRAY_WINDOW_TITLE)
-    if not hwnd or not user32.PostMessageW(hwnd, WM_STOP_IF_IDLE, 0, 0):
+    if not hwnd:
+        return False
+    from app.config import require_local_storage
+
+    pid_path = data_dir / "sidekick.pid"
+    try:
+        require_local_storage(data_dir, pid_path)
+        pid = pid_path.read_text(encoding="ascii").strip()
+    except (OSError, UnicodeError):
+        return False
+    owner = ctypes.c_ulong()
+    user32.GetWindowThreadProcessId.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong)]
+    user32.GetWindowThreadProcessId.restype = ctypes.c_ulong
+    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+    if not owner.value or str(owner.value) != pid:
+        return False
+    if not user32.PostMessageW(hwnd, WM_STOP_IF_IDLE, 0, 0):
         return False
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -507,7 +525,8 @@ class SidekickServerRunner:
         try:
             media_busy = self.app.state.media_engine.has_active_jobs()
             setlist_busy = self.app.state.setlist_engine.has_active_batches()
-            return bool(media_busy or setlist_busy or self.app.state.media_engine.updating)
+            return bool(media_busy or setlist_busy or self.app.state.media_engine.updating
+                        or self.app.state.active_transfers)
         except Exception:
             return True
 
@@ -528,7 +547,7 @@ class SidekickServerRunner:
 
     def status_label(self) -> str:
         try:
-            health = self.manager.get_health()
+            health = self.manager.resolve_media_dirs()
             if not (health.ew7_videos_ok and health.ew7_audio_ok):
                 return "Status: Folder Error"
             if health.dev_mode:
@@ -775,6 +794,8 @@ def _run_windows_tray(runner: SidekickServerRunner, log_path: Path) -> None:
             if not runner.has_active_work():
                 user32.PostMessageW(hwnd, WM_CLOSE, 0, 0)
             return 0
+        elif msg == WM_ENDSESSION and not wparam:
+            return 0  # Windows cancelled sign-out.
         elif msg in (WM_CLOSE, WM_ENDSESSION):
             _remove_tray_icon()
             user32.DestroyWindow(hwnd)
@@ -852,7 +873,10 @@ def run_desktop_app(
 
     lock = SingleInstanceLock(MUTEX_NAME)
     if not lock.acquire():
-        logger.info("Another Sidekick instance is already running; reopening browser.")
+        if not wait_for_server_ready(port=port, timeout=8.0):
+            show_message_box(APP_TITLE, "Could not confirm that Sidekick is running. "
+                             "Check the tray and port 8000.", MB_OK | MB_ICONERROR)
+            return 1
         if open_browser:
             open_sidekick_browser(port)
         return 0

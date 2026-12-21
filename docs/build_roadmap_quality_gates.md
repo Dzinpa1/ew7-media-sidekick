@@ -1,6 +1,20 @@
 # EasyWorship 7 Media Sidekick — Build Progress & Quality-Gate Log
 
-**Current phase** · Stage 7, presentation exports and service history · 20 December 2026
+**Current phase** · Stage 8 release hardening and independent review · 21 December 2026
+
+## Stage 8 verification
+
+Base commit `8b77527` on `stage-7-export-management`. Candidate branch `stage-8-release-audit`. Hold deployment pending [independent Windows review](ANTIGRAVITY_STAGE_8.md). Results below describe the development session before the workspace disconnected. Rerun all gates on the final commit and record its SHA separately.
+
+| Check | Development evidence |
+| --- | --- |
+| Automated suite | 263 passed, 4 Windows-only checks skipped with warnings treated as errors before adding the final regressions. Of the first 27 new checks, 26 passed. One provider fixture constructed a real HTTP client and hit a missing proxy dependency. The revised test replaces the client. |
+| Vault | In a 2,501-song synthetic vault with repeated choruses, the median of three Linux searches for Ohene Kesee fell from 697.6 to 65.1 ms. A lyric phrase fell from 829.9 to 70.7 ms. Measure on the projection PC before drawing conclusions about a real library. |
+| Interface | Twenty initial automated accessibility scans covering the four tabs and Settings at 375 and 1366 pixels in both themes reported no violations. The expanded browser run stopped at the new mocked media stream. The revised fixture uses a real local progress response. Repeat the whole suite. |
+| Bulletins | The two original PDFs produced 21 presentations containing 180 editable slides across all test modes. The 6 December sermon had 8 passages and 28 verses. A separate browser check downloaded six files with 63 slides, verified their bytes, opened them and confirmed empty temporary storage. |
+| Deployment | Fixture builds and rollback checks ran without production binaries. The Windows runtime smoke check, actual portable bundle, USB update, tray, PowerPoint and booth hardware remain separate verification gates. Earlier Windows results apply only to their recorded versions. |
+
+The working environment went offline before the final rerun. The changes were reconstructed against the published Stage 7 tree. Treat the recovered branch as a review candidate until verified independently.
 
 ## Stage 7 verification
 

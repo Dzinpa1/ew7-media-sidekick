@@ -32,7 +32,7 @@ If another operator changes a song, or a new draft matches a saved title and art
 
 ## Video and audio
 
-Open **Media destinations** before downloading. **Check folders** means a path is missing or unsuitable. The corresponding file will go to `data\dev_ew7\Videos` or `data\dev_ew7\Audio`. Correct the paths in Settings before relying on automatic pickup.
+Open **Media destinations** before downloading. **Check folders** means a path is missing or unsuitable. The corresponding file will go to `data\dev_ew7\Videos` or `data\dev_ew7\Audio`. **Saved outside EasyWorship** means the file is on this PC. Open the indicated folder and import the file in EasyWorship. In Setlist Prep, **Import file** means the same thing. Check playback before continuing. Correcting the destination in Settings affects future downloads. Audio and video can have different destinations.
 
 1. With internet available, paste a trusted public link or search YouTube. Inspect the title, channel and duration. Select **Choose** beside the correct result. This lets you review the file before downloading.
 2. Choose 720p for quick preparation, 1080p for larger video or MP3 for audio. Available quality depends on the source. Enter optional trim times as minutes and seconds, for example `00:15` to `02:30`. End must follow start. Check the clip length and destination. **Use full track** clears both times. Choosing another recording resets the times.
@@ -55,7 +55,7 @@ For a song needing review, choose a saved version or add it in Lyrics Rescue. Us
 
 ## IPHC slides
 
-1. Practise with **Load sample**. For a service, upload a PDF with selectable text or paste the bulletin text and select **Preview slides**. A scanned photo needs a typed or pasted transcript. Use **Original IPHC design** or an approved template based on it.
+1. Practise with **Load sample**. For a service, upload a PDF with selectable text or paste the bulletin text and select **Preview slides**. A scanned photo needs a typed or pasted transcript. Use **Original IPHC design** or an approved template based on it. For custom designs, work on a copy. Embed the pictures, remove external links and embedded documents, and keep the original slide layouts. If the copy fails validation, select **Original IPHC design** to continue.
 2. Read the date above **ORDER OF SERVICE** on the first page. Compare that with **Service date** in Sidekick. An event may run for several days. Its dates belong in the sermon details. If Sidekick is uncertain, confirm the suggested day or type the correct date and choose **Check edits**. Use a month name such as `13 December 2026` to avoid confusion.
 3. Check **Service name** and **Presentation name**. The initial suggestions use the printed starting time and the title. For a second service on the same day, use a different name such as Evening or Youth. Check any session times printed in the title slide details separately.
 4. Choose **Include in PowerPoint** sections. Only prayer points and confessions start selected when available. Add the sermon title, order of service, vision and mandate, prophetic declaration, announcements or individual hymns. Missing sections may have unrecognised headings. Compare the list and wording with the original. Changing the selection keeps edits in the current preview.

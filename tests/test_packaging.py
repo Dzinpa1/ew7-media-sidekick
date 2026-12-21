@@ -348,3 +348,101 @@ def test_build_never_deletes_arbitrary_output_or_occupied_install(tmp_path):
     with pytest.raises(PackagingError):
         build_portable_bundle(project, out, embed_zip=embed)
     assert (out / "data/vault.db").read_bytes() == b"keep"
+
+
+def test_verified_release_rejects_root_extras_and_incomplete_runtime(tmp_path):
+    from scripts.package_portable import verify_bundle
+
+    release = _test_release(tmp_path)
+    extra = release / "choir_notes.txt"
+    extra.write_bytes(b"private")
+    with pytest.raises(PackagingError, match="Unexpected"):
+        verify_bundle(release)
+    extra.unlink()
+    (release / "runtime/Lib/site-packages/pydantic_core/__init__.py").unlink()
+    with pytest.raises(PackagingError, match="pydantic_core"):
+        verify_bundle(release)
+
+
+def test_source_checks_happen_before_copying_linked_files(tmp_path):
+    project = tmp_path / "project"
+    _create_fake_project(project)
+    private = tmp_path / "private"
+    private.write_bytes(b"private")
+    (project / "static/alias.txt").hardlink_to(private)
+    with pytest.raises(PackagingError, match="shared"):
+        build_portable_bundle(project, tmp_path / "release", embed_zip=tmp_path / "absent.zip")
+    assert not (tmp_path / "release").exists()
+
+
+def test_upgrade_rejects_redirected_target_parent_before_resolving(tmp_path, monkeypatch):
+    import shutil
+
+    release = _test_release(tmp_path)
+    target = tmp_path / "alias" / "Church PC"
+    shutil.copytree(release, target)
+    original = Path.is_junction
+    monkeypatch.setattr(Path, "is_junction", lambda path: path == target.parent or original(path))
+    with pytest.raises(PackagingError, match="redirected"):
+        upgrade_installation(release, target)
+    assert not target.with_name("Church PC_BACKUP").exists()
+
+
+def test_runtime_check_only_runs_after_integrity_check(tmp_path, monkeypatch):
+    from unittest.mock import Mock
+
+    from scripts import package_portable as package
+
+    release = _test_release(tmp_path)
+    smoke = Mock()
+    monkeypatch.setattr(package, "smoke_windows_release", smoke)
+    assert package.main(["--smoke"]) == 1
+    args = ["--verify", str(release), "--smoke"]
+    assert package.main(args) == 0
+    smoke.assert_called_once_with(release)
+    (release / "app/main.py").write_bytes(b"changed")
+    assert package.main(args) == 1
+    assert smoke.call_count == 1
+
+
+def test_windows_upgrade_blocks_active_session_and_closes_handle(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from app.desktop import MUTEX_NAME
+    from scripts import package_portable as package
+
+    kernel = Mock()
+    kernel.CreateMutexW.return_value = 42
+    monkeypatch.setattr(package, "os", SimpleNamespace(name="nt"))
+    monkeypatch.setattr(package.ctypes, "WinDLL", lambda *a, **kw: kernel, raising=False)
+    monkeypatch.setattr(package.ctypes, "get_last_error", lambda: 183, raising=False)
+    with pytest.raises(PackagingError, match="Exit Sidekick"), package._upgrade_lock():
+        pytest.fail("must not enter the swap while the application is running")
+    kernel.CreateMutexW.assert_called_once_with(None, 0, MUTEX_NAME)
+    kernel.CloseHandle.assert_called_once_with(42)
+
+
+@pytest.mark.parametrize("failure", [True, False])
+def test_windows_runtime_checks_do_not_start_a_booth(tmp_path, monkeypatch, failure):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from scripts import package_portable as package
+
+    run = Mock(return_value=SimpleNamespace(returncode=int(failure), stderr="Missing DLL", stdout=""))
+    monkeypatch.setattr(package, "os", SimpleNamespace(name="nt"))
+    monkeypatch.setattr(package.subprocess, "run", run)
+    verify = Mock()
+    monkeypatch.setattr(package, "verify_bundle", verify)
+    if failure:
+        with pytest.raises(PackagingError, match="Missing DLL"):
+            package.smoke_windows_release(tmp_path)
+        assert run.call_count == 1
+    else:
+        package.smoke_windows_release(tmp_path)
+        verify.assert_called_once_with(tmp_path.resolve())
+        assert {call.args[0][0].name for call in run.call_args_list} == {"python.exe", *REQUIRED_BINARIES}
+        assert run.call_args_list[0].args[0][1:3] == ["-B", "-c"]
+        assert all(call.kwargs["timeout"] == 30 for call in run.call_args_list)
+    assert not (tmp_path / "data").exists()
