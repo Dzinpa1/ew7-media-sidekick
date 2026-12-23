@@ -94,16 +94,19 @@ def test_stop_rejects_another_installation(tmp_path, monkeypatch):
     user.PostMessageW.assert_not_called()
 
 
-def test_shortcut_uses_system_shell_and_literal_arguments(tmp_path, monkeypatch):
-    monkeypatch.setenv("SystemRoot", str(tmp_path))
-    run = Mock(return_value=SimpleNamespace(returncode=0))
+def test_shortcut_writes_directly_without_spawning_shell(tmp_path, monkeypatch):
+    import os
+
+    run = Mock(side_effect=AssertionError("shortcut writer must not invoke an external shell"))
     monkeypatch.setattr(subprocess, "run", run)
-    link = tmp_path / "Choir's PC.lnk"
-    link.write_bytes(b"shortcut")
-    desktop._write_shortcut(tmp_path, tmp_path / "pythonw.exe", tmp_path / "icon.ico", link)
-    args = run.call_args.args[0]
-    assert Path(args[0]) == tmp_path / "System32/WindowsPowerShell/v1.0/powershell.exe"
-    assert "Choir''s PC" in args[-1] and "Bypass" not in args
+    link = tmp_path / "Choir's Mɛkra ɔ ŋ.lnk"
+    if os.name == "nt":
+        desktop._write_shortcut(tmp_path, tmp_path / "pythonw.exe", tmp_path / "icon.ico", link)
+        assert link.is_file() and link.stat().st_size > 100
+    else:
+        with pytest.raises(RuntimeError, match="Windows"):
+            desktop._write_shortcut(tmp_path, tmp_path / "pythonw.exe", tmp_path / "icon.ico", link)
+    run.assert_not_called()
 
 
 def test_tray_tracks_overlapping_saves_and_downloads_until_disconnect(tmp_path):

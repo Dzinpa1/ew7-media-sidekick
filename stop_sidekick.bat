@@ -15,7 +15,7 @@ if "%PYTHON_EXE%"=="" (
     exit /b 1
 )
 
-"%PYTHON_EXE%" -m app.desktop --stop --base-dir "%~dp0."
+"%PYTHON_EXE%" -X utf8 -m app.desktop --stop --base-dir "%~dp0."
 set "RESULT=%ERRORLEVEL%"
 if "%~1"=="" pause
 exit /b %RESULT%

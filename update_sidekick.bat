@@ -9,7 +9,7 @@ set "TARGET_DIR=%~1"
 if not defined TARGET_DIR set /p "TARGET_DIR=Existing installation folder [C:\EW7-Sidekick]: "
 if not defined TARGET_DIR set "TARGET_DIR=C:\EW7-Sidekick"
 set "TARGET_DIR=%TARGET_DIR:"=%"
-".\runtime\python.exe" -B ".\package_portable.py" --source-bundle "." --upgrade "%TARGET_DIR%\."
+".\runtime\python.exe" -X utf8 -B ".\package_portable.py" --source-bundle "." --upgrade "%TARGET_DIR%\."
 set "RESULT=%ERRORLEVEL%"
 if "%~1"=="" pause
 exit /b %RESULT%

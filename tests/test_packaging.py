@@ -446,3 +446,35 @@ def test_windows_runtime_checks_do_not_start_a_booth(tmp_path, monkeypatch, fail
         assert run.call_args_list[0].args[0][1:3] == ["-B", "-c"]
         assert all(call.kwargs["timeout"] == 30 for call in run.call_args_list)
     assert not (tmp_path / "data").exists()
+
+
+def test_packaging_cli_handles_ghanaian_path_on_cp1252_stdout(tmp_path: Path) -> None:
+    import os
+    import shutil
+    import subprocess
+    import sys
+
+    release = _test_release(tmp_path)
+    target = tmp_path / "Church Mɛkra ɔ ŋ" / "EW7 Sidekick"
+    shutil.copytree(release, target)
+    (target / "app" / "main.py").write_text("app = 'v1'\n", encoding="utf-8")
+    (target / "data" / "vault.db").write_bytes(b"KEEP-VAULT")
+
+    env = {k: v for k, v in os.environ.items() if k.upper() not in {"PYTHONUTF8", "PYTHONIOENCODING"}}
+    script = (
+        "from contextlib import nullcontext; "
+        "from scripts import package_portable as pp; "
+        "pp._upgrade_lock = nullcontext; "
+        f"raise SystemExit(pp.main(['--source-bundle', r'{release}', '--upgrade', r'{target}']))"
+    )
+    res = subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=str(PROJECT_ROOT),
+        env=env,
+        capture_output=True,
+        timeout=30,
+        check=False,
+    )
+    assert res.returncode == 0, res.stderr.decode("utf-8", errors="replace")
+    assert (target / "data" / "vault.db").read_bytes() == b"KEEP-VAULT"
+    assert (target / "app" / "main.py").read_text(encoding="utf-8") == "app = 'v2'\n"

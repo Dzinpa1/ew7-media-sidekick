@@ -1267,7 +1267,9 @@
     const ms = Math.round((seconds || 0) * 1000);
     const length = Math.floor(ms / 60000) + ":" + String(Math.floor(ms / 1000) % 60).padStart(2, "0")
       + (ms % 1000 ? "." + String(ms % 1000).padStart(3, "0") : "");
-    status.textContent = range.error || (seconds === null ? "From " + start + " to the end" : "Clip length " + length);
+    status.textContent = !start && !end
+      ? ""
+      : range.error || (seconds === null ? "From " + start + " to the end" : "Clip length " + length);
     for (const field of [elements.mediaStart, elements.mediaEnd]) {
       field.setAttribute("aria-invalid", String(Boolean(range.error && field === (range.start ? elements.mediaStart : elements.mediaEnd))));
     }

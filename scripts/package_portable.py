@@ -699,7 +699,18 @@ def smoke_windows_release(root: Path) -> None:
     verify_bundle(root)
 
 
+def _configure_console_streams() -> None:
+    """Prevent UnicodeEncodeError when printing Ghanaian UTF-8 paths to CP1252/piped streams."""
+    for stream in (sys.stdout, sys.stderr):
+        if stream is not None and hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(errors="replace")
+            except (OSError, ValueError):
+                pass
+
+
 def main(argv: list[str] | None = None) -> int:
+    _configure_console_streams()
     parser = argparse.ArgumentParser(
         description="Build or upgrade a self-contained portable Windows release of EW7 Media Sidekick."
     )

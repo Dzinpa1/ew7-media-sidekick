@@ -465,7 +465,10 @@ class ExportStore:
                             slide_count=count,
                         )
                     )
-                    catalog.records[dest.relative_to(root).as_posix()] = Details(
+                    rel_key = dest.relative_to(root).as_posix()
+                    for stale in [k for k in catalog.records if k != rel_key and k.casefold() == rel_key.casefold()]:
+                        del catalog.records[stale]
+                    catalog.records[rel_key] = Details(
                         theme=theme, service=service, slides=count, kind=kind, stamp=_stamp(info)
                     )
                 catalog.batch = batch

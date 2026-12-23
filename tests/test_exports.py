@@ -422,3 +422,29 @@ def test_download_rechecks_path_after_open(client, monkeypatch):
 
     monkeypatch.setattr(os.path, "sameopenfile", changed)
     assert client.get(link(row, "download")).status_code == 409
+
+
+def test_case_changing_replace_cleans_stale_catalog_entry(client, tmp_path):
+    (first,) = save(client)["files"]
+    different_case = dict(
+        REQUEST,
+        service_name="morning",
+        deck_name="iphc",
+        theme="Updated Theme",
+        slides=[{"type": "confession", "body": "Replaced with new case."}],
+    )
+    probe = save(client, different_case)
+    if probe.get("conflict"):
+        token = probe["conflict"]["confirmation"]
+        assert token
+        (replaced,) = save(client, dict(different_case, on_conflict="replace", confirmation=token))["files"]
+        assert client.get(link(replaced, "download")).status_code == 200
+        page = client.get(HISTORY).json()
+        assert page["total"] == 1
+        assert page["files"][0]["theme"] == "Updated Theme"
+        (catalog_file,) = (tmp_path / "data" / "export_history").rglob("catalog.json")
+        records = json.loads(catalog_file.read_text(encoding="utf-8"))["records"]
+        assert len(records) == 1
+        assert f"{DAY}/{replaced['filename']}" in records
+    else:
+        assert len(probe["files"]) == 1 and probe["files"][0]["filename"] != first["filename"]

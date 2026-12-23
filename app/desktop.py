@@ -349,34 +349,113 @@ def create_desktop_shortcut(
     return dest
 
 
-def _write_shortcut(root: Path, pythonw: Path, icon_path: Path, dest: Path) -> None:
-    def _ps_quote(value: str) -> str:
-        return value.replace("'", "''")
+def _configure_console_streams() -> None:
+    """Prevent UnicodeEncodeError when printing Ghanaian UTF-8 paths to CP1252/piped streams."""
+    for stream in (sys.stdout, sys.stderr):
+        if stream is not None and hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(errors="replace")
+            except (OSError, ValueError):
+                pass
 
-    ps_script = (
-        "$ErrorActionPreference = 'Stop'; $ws = New-Object -ComObject WScript.Shell; "
-        f"$sc = $ws.CreateShortcut('{_ps_quote(str(dest))}'); "
-        f"$sc.TargetPath = '{_ps_quote(str(pythonw))}'; "
-        "$sc.Arguments = '-m app.desktop'; "
-        f"$sc.WorkingDirectory = '{_ps_quote(str(root))}'; "
-        f"$sc.Description = '{_ps_quote(APP_TITLE)}'; "
-        + (f"$sc.IconLocation = '{_ps_quote(str(icon_path))},0'; " if icon_path.is_file() else "")
-        + "$sc.Save()"
-    )
-    creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    powershell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
-    res = subprocess.run(
-        [str(powershell), "-NoProfile", "-NonInteractive", "-Command", ps_script],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=20,
-        creationflags=creationflags,
-        check=False,
-    )
-    if res.returncode != 0 or not dest.is_file() or not dest.stat().st_size:
-        logger.debug("Shortcut creation failed: %s", res.stderr or res.stdout)
+
+def _write_shortcut(root: Path, pythonw: Path, icon_path: Path, dest: Path) -> None:
+    """Write a Windows .lnk shortcut via native COM IShellLinkW + IPersistFile (full UTF-16 Unicode)."""
+    if os.name != "nt":
+        raise RuntimeError("Desktop shortcuts are only supported on Windows.")
+
+    from ctypes import wintypes
+
+    class _GUID(ctypes.Structure):
+        _fields_ = [
+            ("Data1", wintypes.DWORD),
+            ("Data2", wintypes.WORD),
+            ("Data3", wintypes.WORD),
+            ("Data4", ctypes.c_ubyte * 8),
+        ]
+
+    def _guid(value: str) -> _GUID:
+        return _GUID.from_buffer_copy(uuid.UUID(value).bytes_le)
+
+    def _vtable(com_ptr: ctypes.c_void_p, index: int, restype: Any, *argtypes: Any) -> Any:
+        vtbl = ctypes.cast(com_ptr, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
+        return ctypes.WINFUNCTYPE(restype, ctypes.c_void_p, *argtypes)(vtbl[index])
+
+    clsid_shell_link = _guid("00021401-0000-0000-C000-000000000046")
+    iid_shell_link_w = _guid("000214F9-0000-0000-C000-000000000046")
+    iid_persist_file = _guid("0000010b-0000-0000-C000-000000000046")
+
+    ole32 = ctypes.windll.ole32
+    ole32.CoInitializeEx.argtypes = [ctypes.c_void_p, wintypes.DWORD]
+    ole32.CoInitializeEx.restype = ctypes.c_long
+    ole32.CoUninitialize.argtypes = []
+    ole32.CoUninitialize.restype = None
+    ole32.CoCreateInstance.argtypes = [
+        ctypes.POINTER(_GUID),
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.POINTER(_GUID),
+        ctypes.POINTER(ctypes.c_void_p),
+    ]
+    ole32.CoCreateInstance.restype = ctypes.c_long
+
+    hr_init = ole32.CoInitializeEx(None, 0x2)  # COINIT_APARTMENTTHREADED
+    need_uninit = hr_init in (0, 1)  # S_OK or S_FALSE
+    if not need_uninit and hr_init != -2147417850:  # RPC_E_CHANGED_MODE
+        raise OSError(f"CoInitializeEx failed (0x{hr_init & 0xFFFFFFFF:08X})")
+
+    shell_link = ctypes.c_void_p()
+    persist_file = ctypes.c_void_p()
+    try:
+        hr = ole32.CoCreateInstance(
+            ctypes.byref(clsid_shell_link),
+            None,
+            1,  # CLSCTX_INPROC_SERVER
+            ctypes.byref(iid_shell_link_w),
+            ctypes.byref(shell_link),
+        )
+        if hr < 0 or not shell_link.value:
+            raise OSError(f"CoCreateInstance(ShellLink) failed (0x{hr & 0xFFFFFFFF:08X})")
+
+        set_path = _vtable(shell_link, 20, ctypes.c_long, wintypes.LPCWSTR)
+        set_args = _vtable(shell_link, 11, ctypes.c_long, wintypes.LPCWSTR)
+        set_workdir = _vtable(shell_link, 9, ctypes.c_long, wintypes.LPCWSTR)
+        set_desc = _vtable(shell_link, 7, ctypes.c_long, wintypes.LPCWSTR)
+        set_icon = _vtable(shell_link, 17, ctypes.c_long, wintypes.LPCWSTR, ctypes.c_int)
+        query_if = _vtable(
+            shell_link, 0, ctypes.c_long, ctypes.POINTER(_GUID), ctypes.POINTER(ctypes.c_void_p)
+        )
+
+        for label, result in (
+            ("SetPath", set_path(shell_link, str(pythonw))),
+            ("SetArguments", set_args(shell_link, "-m app.desktop")),
+            ("SetWorkingDirectory", set_workdir(shell_link, str(root))),
+            ("SetDescription", set_desc(shell_link, APP_TITLE)),
+        ):
+            if result < 0:
+                raise OSError(f"IShellLinkW::{label} failed (0x{result & 0xFFFFFFFF:08X})")
+        if icon_path.is_file():
+            hr_icon = set_icon(shell_link, str(icon_path), 0)
+            if hr_icon < 0:
+                raise OSError(f"IShellLinkW::SetIconLocation failed (0x{hr_icon & 0xFFFFFFFF:08X})")
+
+        hr_qi = query_if(shell_link, ctypes.byref(iid_persist_file), ctypes.byref(persist_file))
+        if hr_qi < 0 or not persist_file.value:
+            raise OSError(f"QueryInterface(IPersistFile) failed (0x{hr_qi & 0xFFFFFFFF:08X})")
+
+        pf_save = _vtable(persist_file, 6, ctypes.c_long, wintypes.LPCWSTR, wintypes.BOOL)
+        hr_save = pf_save(persist_file, str(dest), True)
+        if hr_save < 0:
+            raise OSError(f"IPersistFile::Save failed (0x{hr_save & 0xFFFFFFFF:08X})")
+    finally:
+        if persist_file.value:
+            _vtable(persist_file, 2, wintypes.ULONG)(persist_file)
+        if shell_link.value:
+            _vtable(shell_link, 2, wintypes.ULONG)(shell_link)
+        if need_uninit:
+            ole32.CoUninitialize()
+
+    if not dest.is_file() or not dest.stat().st_size:
         raise RuntimeError("Windows could not save the shortcut. Check Desktop permissions and retry.")
 
 
@@ -941,6 +1020,7 @@ def run_desktop_app(
 
 
 def main(argv: list[str] | None = None) -> int:
+    _configure_console_streams()
     parser = argparse.ArgumentParser(description="EasyWorship 7 Media Sidekick Desktop Host")
     parser.add_argument("--base-dir", type=Path, default=None, help="Installation root directory.")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="Local TCP port (default: 8000).")
