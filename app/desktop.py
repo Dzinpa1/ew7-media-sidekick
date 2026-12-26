@@ -350,11 +350,11 @@ def create_desktop_shortcut(
 
 
 def _configure_console_streams() -> None:
-    """Prevent UnicodeEncodeError when printing Ghanaian UTF-8 paths to CP1252/piped streams."""
+    """Emit UTF-8 even when Windows would encode redirected paths as CP1252."""
     for stream in (sys.stdout, sys.stderr):
         if stream is not None and hasattr(stream, "reconfigure"):
             try:
-                stream.reconfigure(errors="replace")
+                stream.reconfigure(encoding="utf-8", errors="backslashreplace")
             except (OSError, ValueError):
                 pass
 

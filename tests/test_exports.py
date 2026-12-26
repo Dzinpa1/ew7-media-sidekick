@@ -448,3 +448,27 @@ def test_case_changing_replace_cleans_stale_catalog_entry(client, tmp_path):
         assert f"{DAY}/{replaced['filename']}" in records
     else:
         assert len(probe["files"]) == 1 and probe["files"][0]["filename"] != first["filename"]
+        # A case-sensitive folder can hold both, with independent metadata.
+        rows = client.get(HISTORY).json()["files"]
+        assert {r["theme"] for r in rows} == {REQUEST["theme"], "Updated Theme"}
+
+
+def test_distinct_unicode_filenames_keep_history_on_create_and_replace(client):
+    # Python casefold expands the ligature, but these are different file names.
+    first = dict(REQUEST, deck_name="Oﬃce", theme="First service")
+    second = dict(REQUEST, deck_name="Office", theme="Second service")
+    (a,) = save(client, first)["files"]
+    (b,) = save(client, second)["files"]
+    assert a["filename"] != b["filename"]
+    assert a["filename"].casefold() == b["filename"].casefold()
+
+    def check_both():
+        rows = client.get(HISTORY).json()["files"]
+        assert {r["filename"]: (r["theme"], r["slide_count"]) for r in rows} == {
+            a["filename"]: ("First service", 1), b["filename"]: ("Second service", 1)
+        }
+
+    check_both()
+    token = save(client, second)["conflict"]["confirmation"]
+    save(client, dict(second, on_conflict="replace", confirmation=token))
+    check_both()

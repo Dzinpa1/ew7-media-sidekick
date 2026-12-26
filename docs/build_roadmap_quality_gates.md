@@ -1,8 +1,23 @@
 # EasyWorship 7 Media Sidekick — Build Progress & Quality-Gate Log
 
-**Current phase** · Stage 8 release hardening and independent review · 21 December 2026
+**Current phase** · Stage 8 final verification · 26 December 2026
 
-## Stage 8 verification
+## Windows review and final verification
+
+Use `stage-8-final-verification` for the next rehearsal build. Record the full SHA from [the latest Windows run](https://github.com/Dzinpa1/ew7-media-sidekick/actions/workflows/stage-8-checks.yml?query=branch%3Astage-8-final-verification). A passing run qualifies that source revision for supervised rehearsal. Physical deployment is still on hold.
+
+| Evidence | Result |
+| --- | --- |
+| Independent Windows report | Antigravity found shortcut failures on Ghanaian paths and CLI crashes after otherwise successful work on `906a1e5`. Review commit `a40e047` introduced native Unicode shortcuts, guarded console output, case-change cleanup and accessible trim reset. Its local report records 303 passes and four link-related skips. |
+| Independent source verification | All 84 files matched GitHub on `a40e047`. Only 11 files differed from `906a1e5`. The [Windows run on 674c6d5](https://github.com/Dzinpa1/ew7-media-sidekick/actions/runs/51989012212) changed only the CI branch filter. All 307 tests passed with zero skips, including native shortcut read-back. Deno check, lint, offline browser and reference checks passed. |
+| Two additional findings | Two distinct filenames with the same case-folded text could lose one history record. Redirected CP1252 output could print question marks in a valid path. Reproduced three failing checks, then verified all three after correcting the catalog and UTF-8 streams. The browser rehearsal now checks that resetting a clip clears its accessible description and error flags. |
+| Original IPHC bulletins | The private December PDFs passed locally on both the reviewed code and the follow-up. 6 December had 20 unique references, including eight sermon passages and 28 verses. 13 December had 15 occurrences and 14 unique references. Each run built and reopened 21 decks with 180 editable slides in total and verified staging cleanup. |
+| Follow-up source checks | Linux Python 3.12 ran 302 passing tests with six Windows-only skips under `-W error`. Confirm all 308 on Windows at the exact branch tip before accepting a build. |
+| Portable evidence | Antigravity reports that the prior `a40e047` bundle passed Windows tool and runtime checks, same-drive copy verification, active-session rejection and locked rollback. The disposable upgrade preserved all 15 data and three reference files. That evidence applies to the prior build only. |
+
+**Next gate.** Build a fresh release from the verified tip. Check the new manifest, real USB drive letter, application startup, Ghanaian shortcut paths and redirected output. Rehearse upgrade and rollback on an isolated copy. Use [the Windows review brief](ANTIGRAVITY_STAGE_8.md) and [the offline booth sheet](EW7_REHEARSAL.html) for physical checks. No private PDFs or church data belong in the source tree.
+
+## Stage 8 verification · historical baseline, 21 December
 
 Base commit `8b77527` on `stage-7-export-management`. Candidate branch `stage-8-release-audit`. Hold deployment pending [independent Windows review](ANTIGRAVITY_STAGE_8.md). **Hosted Windows checks passed on [baebd7e](https://github.com/Dzinpa1/ew7-media-sidekick/actions/runs/50764382335).** All 303 tests passed with warnings treated as errors and zero skips. Deno check and lint passed for all four scripts. The Chromium rehearsal covered 64 views and nine cache-disabled reloads. It confirmed no external requests, uncaught page errors or unexpected console errors. A separate conflicting save deliberately returned HTTP 409. Temporary storage ended empty and the reference tree matched Stage 7.
 

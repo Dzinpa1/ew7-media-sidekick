@@ -16,6 +16,8 @@ Use a clean 64-bit Python 3.12 virtual environment built from the pinned require
 
 Use `--verify` alone for a file check. The additional `--smoke` flag runs code from the release. Use it only with a trusted Windows build. It imports the application with the embedded Python, checks SQLite in memory, runs all four tools with version arguments and checks the clean bundle again. A missing DLL, incompatible Python module or tool launch failure blocks release. A successful smoke check still requires a playback rehearsal.
 
+On Windows, verify that shortcut creation works with the actual account and installation paths. Open redirected command output as UTF-8. Check a path containing `ɛ`, `ɔ`, `ŋ` and an apostrophe in a disposable copy. Confirm that the shortcut launches the intended installation.
+
 Use a dedicated release directory. Verification rejects unexpected root entries, linked files, redirected folders and missing runtime packages. If a previous bundle fails the stricter checks, build into a new empty folder. Keep the old release and church files intact.
 
 A clean release includes a portable Python runtime (`python.exe` + `pythonw.exe`), four executables (`yt-dlp.exe`, `deno.exe`, `ffmpeg.exe`, `ffprobe.exe`), application, local UI + `sidekick.ico`, two reference assets, the guides, desktop launchers (`start_sidekick.bat`, `create_desktop_shortcut.bat`, `stop_sidekick.bat`, `start_sidekick_console.bat`), updater, `VERSION.txt`, and `SHA256SUMS`. Data and temp must be empty. The manifest detects accidental changes and transfer errors. It cannot authenticate the publisher. Use trusted media. A bundle from a previous format may lack a manifest. Choose a new output folder instead of building over it.

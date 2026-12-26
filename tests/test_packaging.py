@@ -460,15 +460,15 @@ def test_packaging_cli_handles_ghanaian_path_on_cp1252_stdout(tmp_path: Path) ->
     (target / "app" / "main.py").write_text("app = 'v1'\n", encoding="utf-8")
     (target / "data" / "vault.db").write_bytes(b"KEEP-VAULT")
 
-    env = {k: v for k, v in os.environ.items() if k.upper() not in {"PYTHONUTF8", "PYTHONIOENCODING"}}
+    env = dict(os.environ, PYTHONUTF8="0", PYTHONIOENCODING="cp1252:strict")
     script = (
-        "from contextlib import nullcontext; "
+        "import sys; from contextlib import nullcontext; "
         "from scripts import package_portable as pp; "
         "pp._upgrade_lock = nullcontext; "
-        f"raise SystemExit(pp.main(['--source-bundle', r'{release}', '--upgrade', r'{target}']))"
+        "raise SystemExit(pp.main(['--source-bundle', sys.argv[1], '--upgrade', sys.argv[2]]))"
     )
     res = subprocess.run(
-        [sys.executable, "-c", script],
+        [sys.executable, "-c", script, str(release), str(target)],
         cwd=str(PROJECT_ROOT),
         env=env,
         capture_output=True,
@@ -476,5 +476,6 @@ def test_packaging_cli_handles_ghanaian_path_on_cp1252_stdout(tmp_path: Path) ->
         check=False,
     )
     assert res.returncode == 0, res.stderr.decode("utf-8", errors="replace")
+    assert str(target.resolve()) in res.stdout.decode("utf-8")
     assert (target / "data" / "vault.db").read_bytes() == b"KEEP-VAULT"
     assert (target / "app" / "main.py").read_text(encoding="utf-8") == "app = 'v2'\n"

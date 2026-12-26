@@ -466,8 +466,15 @@ class ExportStore:
                         )
                     )
                     rel_key = dest.relative_to(root).as_posix()
-                    for stale in [k for k in catalog.records if k != rel_key and k.casefold() == rel_key.casefold()]:
-                        del catalog.records[stale]
+                    if change.before:
+                        # Case folding alone cannot establish file identity. A second
+                        # presentation with an equivalent spelling may still exist.
+                        folded = rel_key.casefold()
+                        aliases = {k for k in catalog.records if k != rel_key and k.casefold() == folded}
+                        if aliases:
+                            live = {p.relative_to(root).as_posix() for p in folder.iterdir()}
+                            for stale in aliases - live:
+                                del catalog.records[stale]
                     catalog.records[rel_key] = Details(
                         theme=theme, service=service, slides=count, kind=kind, stamp=_stamp(info)
                     )

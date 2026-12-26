@@ -348,14 +348,14 @@ def test_desktop_cli_prints_ghanaian_path_on_cp1252_stdout(tmp_path: Path) -> No
     (root / "runtime" / "pythonw.exe").write_bytes(b"stub")
     desk.mkdir(parents=True)
 
-    env = {k: v for k, v in os.environ.items() if k.upper() not in {"PYTHONUTF8", "PYTHONIOENCODING"}}
+    env = dict(os.environ, PYTHONUTF8="0", PYTHONIOENCODING="cp1252:strict")
     script = (
-        "from pathlib import Path; from app import desktop; "
-        f"desktop._desktop_folder = lambda: Path(r'{desk}'); "
-        f"raise SystemExit(desktop.main(['--create-shortcut', '--base-dir', r'{root}']))"
+        "import sys; from pathlib import Path; from app import desktop; "
+        "desktop._desktop_folder = lambda: Path(sys.argv[1]); "
+        "raise SystemExit(desktop.main(['--create-shortcut', '--base-dir', sys.argv[2]]))"
     )
     res = subprocess.run(
-        [sys.executable, "-c", script],
+        [sys.executable, "-c", script, str(desk), str(root)],
         cwd=str(PROJECT_ROOT),
         env=env,
         capture_output=True,
@@ -363,4 +363,6 @@ def test_desktop_cli_prints_ghanaian_path_on_cp1252_stdout(tmp_path: Path) -> No
         check=False,
     )
     assert res.returncode == 0, res.stderr.decode("utf-8", errors="replace")
-    assert (desk / "EW7 Media Sidekick.lnk").is_file()
+    shortcut = desk / "EW7 Media Sidekick.lnk"
+    assert shortcut.is_file()
+    assert str(shortcut) in res.stdout.decode("utf-8")

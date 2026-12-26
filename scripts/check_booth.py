@@ -44,6 +44,9 @@ def check_media(page, base):
     expect(page.locator("#trim-status")).to_have_text("Clip length 1:34.500")
     page.click("#reset-trim")
     expect(page.locator("#trim-bar")).not_to_be_visible()
+    expect(page.locator("#trim-status")).to_have_text("")
+    for field in ("#media-start", "#media-end"):
+        expect(page.locator(field)).to_have_attribute("aria-invalid", "false")
     # The disposable server returns real SSE snapshots from two completed test jobs.
     for preset, status, location in [
         ("mp3", "Saved outside EasyWorship", "Local/Audio"),

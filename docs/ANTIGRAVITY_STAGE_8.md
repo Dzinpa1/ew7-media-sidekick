@@ -1,6 +1,18 @@
 # Stage 8 independent Windows review
 
-Review the complete candidate on `stage-8-release-audit`, including the changes accumulated since `main`. Verify the exact commit you receive and record its SHA. Stage 7 ended at `8b77527`. The earlier Windows sign-off on `3977c29` predates the new workflows. The [quality log](build_roadmap_quality_gates.md) separates development evidence from checks still required.
+### Follow-up after the independent audit · 26 December 2026
+
+Use `stage-8-final-verification`, which includes the reviewed commit `a40e047`. Confirm its full SHA and matching green Windows run. Leave the earlier clean bundle intact. Use a fresh checkout and a new build destination. Keep the live installation closed only during a scheduled test window if the session lock requires it. Never bypass the lock.
+
+1. Rebuild, verify and run the Windows smoke check against the new release. Capture the new manifest digest. Redirect the shortcut and upgrade output to logs and read them as UTF-8. Check exact spelling of `Mɛkra ɔ ŋ` and apostrophes.
+2. In a disposable installation, verify a case-only replacement keeps one correct history record. Where the filesystem permits distinct Unicode names, save both `Office` and `Oﬃce` (using the ﬃ ligature) and check that each keeps its own theme and slide count after replacement and restart.
+3. Verify the clean copy on a physical USB drive with another drive letter, rehearse the disposable update and rollback, then report the evidence before scheduling the church rehearsal. Keep the earlier release as a fallback. No merge or production upgrade is authorised by this brief.
+
+The two private PDFs passed the source checks locally. Repeat them in Windows if the files are available there. Keep the files off GitHub.
+
+### Original review brief · 21 December 2026
+
+The original independent review used `stage-8-release-audit`, including the changes accumulated since `main`. Verify the exact commit you receive and record its SHA. Stage 7 ended at `8b77527`. The earlier Windows sign-off on `3977c29` predates the new workflows. The [quality log](build_roadmap_quality_gates.md) separates development evidence from checks still required.
 
 **Decision requested** — report whether the branch is ready for a supervised church rehearsal. Leave the production installation, GitHub main and all live schedules unchanged. Use a separate review branch for fixes, with one regression test per confirmed defect. Do not merge or deploy during this review.
 
