@@ -1,7 +1,7 @@
 name: Stage 8 Windows checks
 on:
   push:
-    branches: [stage-8-release-audit]
+    branches: [stage-8-release-audit, stage-8-windows-review, stage-8-final-verification]
 
 permissions:
   contents: read
